@@ -79,7 +79,24 @@
   --app-font-serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, serif;
   --app-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  --reader-body-size: 1.125rem;
   --radius: 0.75rem;
+}
+
+:root[data-reader-size='compact'] {
+  --reader-body-size: 1rem;
+}
+
+:root[data-reader-size='large'] {
+  --reader-body-size: 1.25rem;
+}
+
+:root[data-reader-font='book'] .study-prose {
+  font-family: var(--app-font-serif);
+}
+
+:root[data-reader-font='clean'] {
+  --font-serif: var(--app-font-sans);
 }
 
 .dark {

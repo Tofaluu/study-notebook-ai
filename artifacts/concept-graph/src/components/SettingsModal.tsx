@@ -10,7 +10,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CreditCard, Key, Loader2, Paintbrush, RotateCcw } from 'lucide-react';
-import { useThemeCustomization, type ThemeColors } from '@/hooks/use-theme';
+import { useTheme } from 'next-themes';
+import {
+  THEME_PRESETS,
+  matchThemePresetId,
+  useThemeCustomization,
+  type ReaderFontStyle,
+  type ReaderTextSize,
+  type ThemeColors,
+} from '@/hooks/use-theme';
 import { useAuth } from '@/hooks/use-auth';
 import { useBilling } from '@/hooks/use-billing';
 import { contrastRatio, getCssVariableHex } from '@/lib/colors';
@@ -26,6 +34,18 @@ const COLOR_FIELDS: { key: keyof ThemeColors; label: string; hint: string }[] = 
   { key: 'secondaryForeground', label: 'Secondary text', hint: 'Hints, citations and inactive tabs.' },
 ];
 
+const TEXT_SIZE_OPTIONS: { value: ReaderTextSize; label: string }[] = [
+  { value: 'compact', label: 'Compact' },
+  { value: 'default', label: 'Default' },
+  { value: 'large', label: 'Large' },
+];
+
+const FONT_STYLE_OPTIONS: { value: ReaderFontStyle; label: string }[] = [
+  { value: 'editorial', label: 'Editorial' },
+  { value: 'book', label: 'Book' },
+  { value: 'clean', label: 'Clean' },
+];
+
 export function SettingsModal() {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('plan');
@@ -37,7 +57,17 @@ export function SettingsModal() {
   const [anthropicKey, setAnthropicKey] = useState('');
 
   const { user } = useAuth();
-  const { colors, updateColor, resetColors } = useThemeCustomization();
+  const { resolvedTheme, setTheme } = useTheme();
+  const {
+    colors,
+    readingPrefs,
+    updateColor,
+    applyPreset,
+    resetColors,
+    updateReadingPref,
+    resetReadingPrefs,
+  } = useThemeCustomization();
+  const activePresetId = matchThemePresetId(colors, resolvedTheme === 'dark' ? 'dark' : 'light');
   const { status: billing, loading: billingLoading, unavailable: billingUnavailable, actionLoading, refresh: refreshBilling, startCheckout, openBillingPortal } = useBilling();
   const [defaultHex, setDefaultHex] = useState<Record<keyof ThemeColors, string>>({
     primary: '#126e61', background: '#f8f8f7', secondaryBackground: '#fefefe', foreground: '#1b1f27', secondaryForeground: '#595e69',
@@ -389,9 +419,116 @@ export function SettingsModal() {
 
           {activeTab === 'appearance' && (
             <div role="tabpanel" id="settings-panel-appearance" aria-labelledby="settings-tab-appearance" className="space-y-6">
-              <p className="text-sm text-muted-foreground">Pick your own colours. Changes apply as you choose them.</p>
+              <div className="space-y-2.5">
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">Theme presets</h3>
+                  <p className="text-xs text-muted-foreground">High-contrast paper and ink palettes that apply immediately.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Theme presets">
+                  {THEME_PRESETS.map((preset) => {
+                    const isSelected = activePresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        data-testid={`theme-preset-${preset.id}`}
+                        onClick={() => {
+                          setTheme(preset.mode);
+                          applyPreset(preset);
+                        }}
+                        className={`flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.98] ${
+                          isSelected
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border bg-card hover:border-foreground/30'
+                        }`}
+                      >
+                        <div
+                          className="flex h-7 w-full items-center justify-between rounded-md border px-2"
+                          style={{
+                            backgroundColor: preset.colors.background,
+                            borderColor: preset.mode === 'dark' ? 'rgb(255 255 255 / 0.14)' : 'rgb(0 0 0 / 0.12)',
+                          }}
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="h-3 w-8 rounded-[3px]"
+                            style={{ backgroundColor: preset.colors.secondaryBackground }}
+                          />
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: preset.colors.primary }}
+                          />
+                        </div>
+                        <span className="text-xs font-medium text-foreground">{preset.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-              <div className="space-y-4">
+              <div className="space-y-4 border-t border-border pt-5">
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">Reading comfort</h3>
+                  <p className="text-xs text-muted-foreground">Adjust prose size and typeface across answers and Notebook Reader.</p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <Label className="text-sm font-medium">Text size</Label>
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Text size">
+                    {TEXT_SIZE_OPTIONS.map((option) => {
+                      const active = readingPrefs.textSize === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`reader-size-${option.value}`}
+                          onClick={() => updateReadingPref('textSize', option.value)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
+                            active
+                              ? 'bg-card text-foreground'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <Label className="text-sm font-medium">Font style</Label>
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Font style">
+                    {FONT_STYLE_OPTIONS.map((option) => {
+                      const active = readingPrefs.fontStyle === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`reader-font-${option.value}`}
+                          onClick={() => updateReadingPref('fontStyle', option.value)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
+                            active
+                              ? 'bg-card text-foreground'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t border-border pt-5">
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">Custom colours</h3>
+                  <p className="text-xs text-muted-foreground">Fine-tune individual tokens. Changes apply as you choose them.</p>
+                </div>
                 {COLOR_FIELDS.map(field => (
                   <div key={field.key} className="flex items-center justify-between gap-4">
                     <div>
@@ -426,9 +563,16 @@ export function SettingsModal() {
               </div>
 
               <div className="border-t border-border pt-4">
-                <Button variant="outline" onClick={resetColors} className="w-full gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    resetColors();
+                    resetReadingPrefs();
+                  }}
+                  className="w-full gap-2"
+                >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Reset to default colours
+                  Reset appearance to defaults
                 </Button>
               </div>
             </div>
