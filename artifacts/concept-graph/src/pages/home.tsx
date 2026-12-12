@@ -45,7 +45,7 @@ export default function Home() {
   const fontsReady = useFontsReady();
   const {
     state, activeChat, createChat, openDemo, switchChat, deleteChat, deleteChats, deleteAllChats, renameChat,
-    addTab, closeTab, switchTab, updateTab, reorderTabs, setSources, addHistory, removeHistoryItem
+    addTab, closeTab, switchTab, updateTab, reorderTabs, setSources, addHistory, removeHistoryItem, removeHistoryItems, updateHistoryItem
   } = useWorkspace();
 
   if (!state || !fontsReady) {
@@ -220,6 +220,8 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
             isVisible={isVisible}
             onAddHistory={(items) => addHistory(chat.id, items)}
             onRemoveHistory={(itemId) => removeHistoryItem(chat.id, itemId)}
+            onRemoveHistoryItems={(itemIds) => removeHistoryItems(chat.id, itemIds)}
+            onUpdateHistoryItem={(itemId, updater) => updateHistoryItem(chat.id, itemId, updater)}
             onRename={(title) => renameChat(chat.id, title)}
             onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet)}
             onFollowUp={(selectedText, question, answerContext) =>

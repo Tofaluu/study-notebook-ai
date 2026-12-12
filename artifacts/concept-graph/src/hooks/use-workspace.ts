@@ -175,6 +175,27 @@ export function useWorkspace() {
     }));
   }, [updateChat]);
 
+  const removeHistoryItems = useCallback((chatId: string, itemIds: string[]) => {
+    if (itemIds.length === 0) return;
+    const idSet = new Set(itemIds);
+    updateChat(chatId, chat => ({
+      ...chat,
+      history: chat.history.filter(h => !idSet.has(h.id)),
+      updatedAt: Date.now()
+    }));
+  }, [updateChat]);
+
+  const updateHistoryItem = useCallback(
+    (chatId: string, itemId: string, updater: (item: HistoryItem) => HistoryItem) => {
+      updateChat(chatId, chat => ({
+        ...chat,
+        history: chat.history.map(h => (h.id === itemId ? updater(h) : h)),
+        updatedAt: Date.now()
+      }));
+    },
+    [updateChat],
+  );
+
   return {
     state,
     activeChat,
@@ -192,7 +213,9 @@ export function useWorkspace() {
     reorderTabs,
     setSources,
     addHistory,
-    removeHistoryItem
+    removeHistoryItem,
+    removeHistoryItems,
+    updateHistoryItem
   };
 }
 

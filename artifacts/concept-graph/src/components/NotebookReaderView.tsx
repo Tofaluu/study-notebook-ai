@@ -37,6 +37,7 @@ interface CompiledChapter {
   index: number;
   id: string;
   question?: string;
+  isNote?: boolean;
   aiItem: HistoryItem;
   subheadings: ChapterSubheading[];
   followUps: FollowUpTab[];
@@ -106,6 +107,7 @@ export function NotebookReaderView({
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [expandedInquiries, setExpandedInquiries] = useState<Set<string>>(new Set());
   const [collapsedTocChapters, setCollapsedTocChapters] = useState<Set<string>>(new Set());
+  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
 
   const [isTocPinned, setIsTocPinned] = useState<boolean>(() => {
     try {
@@ -166,15 +168,45 @@ export function NotebookReaderView({
     [chat.tabs]
   );
 
-  // Pair user prompts with AI explanations into chapters, extract subheadings, and attach related FollowUpTabs
-  const { chapters, orphanFollowUps, conceptFollowUpsMap } = useMemo(() => {
+  // Pair user prompts with AI explanations (and personal notes) into chapters, skipping hidden items
+  const { allChapters, chapters, pinnedChapterCount, orphanFollowUps, conceptFollowUpsMap } = useMemo(() => {
     const builtChapters: CompiledChapter[] = [];
     let pendingUserQuestion: string | undefined;
 
     for (const item of chat.history) {
       if (item.type === 'user') {
         pendingUserQuestion = item.content;
+      } else if (item.type === 'note') {
+        if (item.hiddenInReader || !item.content.trim()) {
+          pendingUserQuestion = undefined;
+          continue;
+        }
+        const noteTitle = item.noteTitle || 'Personal note';
+        const noteItem: HistoryItem = {
+          ...item,
+          explanation: {
+            title: noteTitle,
+            answerMarkdown: item.content,
+            terms: [],
+            sourceRefs: [],
+            generatedAt: new Date(item.timestamp).toISOString(),
+          },
+        };
+        const chapterPrefix = `notebook-chapter-${item.id}`;
+        builtChapters.push({
+          index: builtChapters.length + 1,
+          id: item.id,
+          isNote: true,
+          aiItem: noteItem,
+          subheadings: extractMarkdownSubheadings(item.content, chapterPrefix),
+          followUps: [],
+        });
+        pendingUserQuestion = undefined;
       } else if (item.type === 'ai' && item.explanation) {
+        if (item.hiddenInReader) {
+          pendingUserQuestion = undefined;
+          continue;
+        }
         const titleLower = (item.explanation.title || '').trim().toLowerCase();
         const contentLower = (item.content || '').trim().toLowerCase();
         const isCancelled =
@@ -236,12 +268,20 @@ export function NotebookReaderView({
       }
     }
 
+    const pinnedCount = builtChapters.filter((ch) => ch.aiItem.pinned).length;
+    const filteredChapters =
+      showPinnedOnly && pinnedCount > 0
+        ? builtChapters.filter((ch) => ch.aiItem.pinned).map((ch, idx) => ({ ...ch, index: idx + 1 }))
+        : builtChapters;
+
     return {
-      chapters: builtChapters,
+      allChapters: builtChapters,
+      chapters: filteredChapters,
+      pinnedChapterCount: pinnedCount,
       orphanFollowUps: unattached,
       conceptFollowUpsMap: byConceptParent,
     };
-  }, [chat.history, conceptTabs, followUpTabs]);
+  }, [chat.history, conceptTabs, followUpTabs, showPinnedOnly]);
 
   // Aggregate a deduplicated glossary of all ExplainableTerms across chapters & follow-ups
   const glossaryTerms = useMemo(() => {
@@ -1515,7 +1555,8 @@ export function NotebookReaderView({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
               <span>
                 {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
               </span>
@@ -1543,6 +1584,33 @@ export function NotebookReaderView({
                   </span>
                 </>
               )}
+            </div>
+            {pinnedChapterCount > 0 && (
+              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs print:hidden" role="group" aria-label="Filter chapters">
+                <button
+                  type="button"
+                  aria-pressed={!showPinnedOnly}
+                  data-testid="reader-filter-all"
+                  onClick={() => setShowPinnedOnly(false)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
+                    !showPinnedOnly ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  All ({allChapters.length})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showPinnedOnly}
+                  data-testid="reader-filter-pinned"
+                  onClick={() => setShowPinnedOnly(true)}
+                  className={`rounded-md px-2.5 py-1 font-medium tabular-nums transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
+                    showPinnedOnly ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Pinned ({pinnedChapterCount})
+                </button>
+              </div>
+            )}
             </div>
 
             {/* Mobile/Tablet Table of Contents toggle */}
@@ -1605,7 +1673,9 @@ export function NotebookReaderView({
               <div key={ch.id} className="space-y-5">
                 <article
                   id={sectionId}
-                  className={`scroll-mt-6 rounded-2xl border bg-card px-5 py-6 transition-colors duration-200 ease-out md:px-12 md:py-10 ${
+                  className={`scroll-mt-6 rounded-2xl border px-5 py-6 transition-colors duration-200 ease-out md:px-12 md:py-10 ${
+                    ch.isNote ? 'bg-muted/35 ' : 'bg-card '
+                  }${
                     isHighlighted ? 'border-primary' : 'border-border/60'
                   }`}
                 >

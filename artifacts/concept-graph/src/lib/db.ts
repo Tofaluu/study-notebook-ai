@@ -3,9 +3,15 @@ import type { LectureSource, StudyExplanation, TechnicalConceptExplanation, Sele
 
 export interface HistoryItem {
   id: string;
-  type: 'user' | 'ai';
+  type: 'user' | 'ai' | 'note';
   content: string;
   explanation?: StudyExplanation;
+  noteTitle?: string;
+  pinned?: boolean;
+  hiddenInReader?: boolean;
+  originalTitle?: string;
+  originalAnswerMarkdown?: string;
+  editedAt?: number;
   timestamp: number;
 }
 
