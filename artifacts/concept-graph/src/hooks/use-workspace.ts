@@ -57,6 +57,22 @@ export function useWorkspace() {
     });
   }, [updateState]);
 
+  const deleteChats = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    updateState(prev => {
+      const remaining = prev.chats.filter(c => !idSet.has(c.id));
+      if (remaining.length === 0) {
+        const newChat = createEmptyChat();
+        return { chats: [newChat], activeChatId: newChat.id };
+      }
+      return {
+        chats: remaining,
+        activeChatId: prev.activeChatId && idSet.has(prev.activeChatId) ? remaining[0].id : prev.activeChatId
+      };
+    });
+  }, [updateState]);
+
   const deleteAllChats = useCallback(() => {
     updateState(() => {
       const newChat = createEmptyChat();
@@ -166,6 +182,7 @@ export function useWorkspace() {
     openDemo,
     switchChat,
     deleteChat,
+    deleteChats,
     deleteAllChats,
     renameChat,
     addTab,
