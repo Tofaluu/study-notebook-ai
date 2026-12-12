@@ -370,7 +370,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
                   }}
                   variant="destructive"
                 >
-                  Delete {selectedCount}
+                  Delete
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
