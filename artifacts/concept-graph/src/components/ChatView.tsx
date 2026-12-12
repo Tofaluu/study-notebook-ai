@@ -2,7 +2,20 @@ import React, { useRef, useLayoutEffect, useCallback, useEffect } from 'react';
 import { useExplainStudyTopic, type StudyModel } from '@workspace/api-client-react';
 import { Chat, HistoryItem } from '@/lib/db';
 import { SelectableAnswer } from './SelectableAnswer';
-import { Mic, Send, Square } from 'lucide-react';
+import { MarkdownRenderer } from './MarkdownRenderer';
+import {
+  Bookmark,
+  Eye,
+  EyeOff,
+  Mic,
+  MoreHorizontal,
+  NotebookPen,
+  Pencil,
+  RotateCcw,
+  Send,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import { DEMO_SOURCE_ID } from '@/lib/demo';
 import { SourcesCited } from './SourcesCited';
 import { PenWriter } from './PenWriter';
@@ -22,6 +35,8 @@ interface ChatViewProps {
   isVisible: boolean;
   onAddHistory: (items: HistoryItem[]) => void;
   onRemoveHistory?: (itemId: string) => void;
+  onRemoveHistoryItems?: (itemIds: string[]) => void;
+  onUpdateHistoryItem?: (itemId: string, updater: (item: HistoryItem) => HistoryItem) => void;
   onRename: (title: string) => void;
   onTermClick: (term: string, contextSnippet: string) => void;
   onFollowUp: (selectedText: string, question: string, answerContext: string) => void;
@@ -29,13 +44,18 @@ interface ChatViewProps {
   onOpenDemo: () => void;
 }
 
-export const ChatView = React.memo(function ChatView({ chat, model, onModelChange, isVisible, onAddHistory, onRemoveHistory, onRename, onTermClick, onFollowUp, onAddSources, onOpenDemo }: ChatViewProps) {
+export const ChatView = React.memo(function ChatView({ chat, model, onModelChange, isVisible, onAddHistory, onRemoveHistory, onRemoveHistoryItems, onUpdateHistoryItem, onRename, onTermClick, onFollowUp, onAddSources, onOpenDemo }: ChatViewProps) {
   const { user } = useAuth();
   const voice = useVoice();
   const isVoiceSupported = !!voice?.isSupported;
   const isListening = !!voice?.isListening;
   const [prompt, setPrompt] = React.useState('');
   const [expandedMessages, setExpandedMessages] = React.useState<Set<string>>(new Set());
+  const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = React.useState('');
+  const [draftMarkdown, setDraftMarkdown] = React.useState('');
+  const [editorMode, setEditorMode] = React.useState<'write' | 'preview'>('write');
+  const [openMenuItemId, setOpenMenuItemId] = React.useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const explainMutation = useExplainStudyTopic();
   const cancelTokenRef = useRef(0);
@@ -79,6 +99,137 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
     // The demo should open on its question, not scrolled past the answer
     scrollContainer.scrollTop = isDemo ? 0 : scrollContainer.scrollHeight;
   }, [chat.id]);
+
+  useEffect(() => {
+    if (!openMenuItemId) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-card-menu]')) {
+        setOpenMenuItemId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuItemId(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuItemId]);
+
+  const startEditingItem = (item: HistoryItem) => {
+    setOpenMenuItemId(null);
+    setEditingItemId(item.id);
+    setEditorMode('write');
+    if (item.type === 'note') {
+      setDraftTitle(item.noteTitle ?? 'Personal note');
+      setDraftMarkdown(item.content);
+    } else {
+      setDraftTitle(item.explanation?.title ?? item.content);
+      setDraftMarkdown(item.explanation?.answerMarkdown ?? '');
+    }
+  };
+
+  const cancelEditingItem = (item: HistoryItem) => {
+    setEditingItemId(null);
+    if (item.type === 'note' && !item.content.trim() && !draftMarkdown.trim()) {
+      onRemoveHistory?.(item.id);
+    }
+  };
+
+  const saveEditingItem = (item: HistoryItem) => {
+    const nextTitle = draftTitle.trim() || (item.type === 'note' ? 'Personal note' : (item.explanation?.title ?? 'Study Explanation'));
+    const nextBody = draftMarkdown.trim();
+    if (item.type === 'note' && !nextBody) {
+      setEditingItemId(null);
+      onRemoveHistory?.(item.id);
+      return;
+    }
+    onUpdateHistoryItem?.(item.id, (current) => {
+      if (current.type === 'note') {
+        return {
+          ...current,
+          noteTitle: nextTitle,
+          content: nextBody,
+          editedAt: Date.now(),
+        };
+      }
+      if (!current.explanation) return current;
+      const originalTitle = current.originalTitle ?? current.explanation.title;
+      const originalAnswerMarkdown = current.originalAnswerMarkdown ?? current.explanation.answerMarkdown;
+      return {
+        ...current,
+        content: nextTitle,
+        originalTitle,
+        originalAnswerMarkdown,
+        editedAt: Date.now(),
+        explanation: {
+          ...current.explanation,
+          title: nextTitle,
+          answerMarkdown: nextBody,
+        },
+      };
+    });
+    setEditingItemId(null);
+  };
+
+  const handleResetToOriginal = (item: HistoryItem) => {
+    setOpenMenuItemId(null);
+    onUpdateHistoryItem?.(item.id, (current) => {
+      if (current.type !== 'ai' || !current.explanation || current.originalAnswerMarkdown === undefined) {
+        return current;
+      }
+      const restoredTitle = current.originalTitle ?? current.explanation.title;
+      return {
+        ...current,
+        content: restoredTitle,
+        originalTitle: undefined,
+        originalAnswerMarkdown: undefined,
+        editedAt: undefined,
+        explanation: {
+          ...current.explanation,
+          title: restoredTitle,
+          answerMarkdown: current.originalAnswerMarkdown,
+        },
+      };
+    });
+  };
+
+  const handleAddPersonalNote = () => {
+    const noteId = crypto.randomUUID();
+    const newNote: HistoryItem = {
+      id: noteId,
+      type: 'note',
+      noteTitle: 'Personal note',
+      content: '',
+      timestamp: Date.now(),
+    };
+    onAddHistory([newNote]);
+    setEditingItemId(noteId);
+    setDraftTitle('Personal note');
+    setDraftMarkdown('');
+    setEditorMode('write');
+    requestAnimationFrame(() => {
+      const el = scrollContainerRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  };
+
+  const handleDeleteTurn = (item: HistoryItem, index: number) => {
+    setOpenMenuItemId(null);
+    if (editingItemId === item.id) setEditingItemId(null);
+    const idsToRemove = [item.id];
+    if (item.type === 'ai' && index > 0 && chat.history[index - 1]?.type === 'user') {
+      idsToRemove.push(chat.history[index - 1].id);
+    }
+    if (onRemoveHistoryItems) {
+      onRemoveHistoryItems(idsToRemove);
+    } else {
+      for (const id of idsToRemove) onRemoveHistory?.(id);
+    }
+  };
 
   const handlePaste = async (e: React.ClipboardEvent) => {
     const items = Array.from(e.clipboardData.items);
@@ -293,7 +444,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                 </p>
               </div>
             )}
-            {chat.history.map((item) => (
+            {chat.history.map((item, itemIndex) => (
               <div key={item.id} className={`flex w-full ${item.type === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {item.type === 'user' ? (() => {
                   const isLongMessage = item.content.length > 260 || item.content.split('\n').length > 4;
@@ -332,6 +483,175 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                       )}
                     </Reveal>
                   );
+                })() : item.type === 'note' ? (() => {
+                  const isEditing = editingItemId === item.id;
+                  const isMenuOpen = openMenuItemId === item.id;
+                  const titleText = item.noteTitle || 'Personal note';
+                  return (
+                    <div className="w-full">
+                      <article
+                        data-note-id={item.id}
+                        className={`group/card rounded-2xl border border-border/70 bg-muted/35 px-5 py-6 md:px-10 md:py-8 transition-opacity duration-200 ease-out ${
+                          item.hiddenInReader && !isEditing ? 'opacity-65' : ''
+                        }`}
+                      >
+                        {isEditing ? (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
+                              <input
+                                type="text"
+                                aria-label="Note title"
+                                value={draftTitle}
+                                onChange={(e) => setDraftTitle(e.target.value)}
+                                placeholder="Note title"
+                                className="min-w-0 flex-1 bg-transparent font-serif text-2xl font-semibold text-foreground outline-none placeholder:text-muted-foreground"
+                              />
+                              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditorMode('write')}
+                                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                    editorMode === 'write' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                  }`}
+                                >
+                                  Write
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditorMode('preview')}
+                                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                    editorMode === 'preview' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                  }`}
+                                >
+                                  Preview
+                                </button>
+                              </div>
+                            </div>
+                            {editorMode === 'write' ? (
+                              <Textarea
+                                autoFocus
+                                aria-label="Note content"
+                                value={draftMarkdown}
+                                onChange={(e) => setDraftMarkdown(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                    e.preventDefault();
+                                    saveEditingItem(item);
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    cancelEditingItem(item);
+                                  }
+                                }}
+                                placeholder="Write your own summary, formula sheet, or Markdown + $LaTeX$ notes…"
+                                className="min-h-[160px] resize-y font-sans text-sm leading-relaxed"
+                              />
+                            ) : (
+                              <div className="min-h-[160px] rounded-lg border border-border/60 bg-background/40 p-4">
+                                {draftMarkdown.trim() ? (
+                                  <MarkdownRenderer content={draftMarkdown} terms={[]} onTermClick={onTermClick} />
+                                ) : (
+                                  <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
+                                )}
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs text-muted-foreground">Markdown &amp; $LaTeX$ supported · Ctrl+Enter to save</span>
+                              <div className="flex items-center gap-2">
+                                <Button size="sm" variant="ghost" onClick={() => cancelEditingItem(item)}>
+                                  Cancel
+                                </Button>
+                                <Button size="sm" onClick={() => saveEditingItem(item)}>
+                                  Save note
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="mb-5 flex items-start justify-between gap-3 border-b border-border/50 pb-4">
+                              <div className="min-w-0">
+                                <h2 className="font-serif text-2xl font-semibold tracking-[-0.01em] text-foreground md:text-3xl">
+                                  {titleText}
+                                </h2>
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                  <span>Personal note</span>
+                                  {item.hiddenInReader && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>Hidden from Read Notebook</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <div className={`flex shrink-0 items-center gap-1 transition-opacity duration-150 ${
+                                item.pinned || isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100'
+                              }`}>
+                                <button
+                                  type="button"
+                                  aria-pressed={!!item.pinned}
+                                  aria-label={item.pinned ? 'Unpin note' : 'Pin note'}
+                                  title={item.pinned ? 'Pinned to key takeaways' : 'Pin to key takeaways'}
+                                  onClick={() => onUpdateHistoryItem?.(item.id, (cur) => ({ ...cur, pinned: !cur.pinned }))}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-md transition-[transform,background-color,color] duration-150 ease-out active:scale-90 ${
+                                    item.pinned ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                                  }`}
+                                >
+                                  <Bookmark className={`h-4 w-4 ${item.pinned ? 'fill-current' : ''}`} strokeWidth={1.75} />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Edit note"
+                                  title="Edit note"
+                                  onClick={() => startEditingItem(item)}
+                                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
+                                >
+                                  <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                                </button>
+                                <div className="relative" data-card-menu>
+                                  <button
+                                    type="button"
+                                    aria-haspopup="menu"
+                                    aria-expanded={isMenuOpen}
+                                    aria-label="More note actions"
+                                    onClick={() => setOpenMenuItemId(isMenuOpen ? null : item.id)}
+                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                                  </button>
+                                  {isMenuOpen && (
+                                    <div role="menu" className="absolute right-0 top-9 z-20 min-w-48 rounded-lg border border-border bg-popover p-1 shadow-md animate-in fade-in zoom-in-95 duration-100 ease-out">
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setOpenMenuItemId(null);
+                                          onUpdateHistoryItem?.(item.id, (cur) => ({ ...cur, hiddenInReader: !cur.hiddenInReader }));
+                                        }}
+                                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-foreground/5"
+                                      >
+                                        {item.hiddenInReader ? <Eye className="h-4 w-4" strokeWidth={1.75} /> : <EyeOff className="h-4 w-4" strokeWidth={1.75} />}
+                                        {item.hiddenInReader ? 'Show in Read Notebook' : 'Hide from Read Notebook'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => handleDeleteTurn(item, itemIndex)}
+                                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+                                      >
+                                        <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                                        Delete note
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <MarkdownRenderer content={item.content} terms={[]} onTermClick={onTermClick} />
+                          </>
+                        )}
+                      </article>
+                    </div>
+                  );
                 })() : (
                   <div className="w-full">
                     {item.explanation && (
@@ -339,18 +659,177 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                         <div className="rounded-xl border border-border/50 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground italic">
                           Response was stopped.
                         </div>
-                      ) : (
-                        <article data-answer-id={item.id} className="rounded-2xl border border-border/60 bg-card px-5 py-6 md:px-12 md:py-10">
-                          {/* The card is there at once and its text comes in, once per page load. A new answer and the
-                              demo, which opens at the top, write themselves in; a saved notebook opens at its latest
-                              answer, so its text fades in instead. */}
+                      ) : (() => {
+                        const isEditing = editingItemId === item.id;
+                        const isMenuOpen = openMenuItemId === item.id;
+                        const hasOriginal = item.originalAnswerMarkdown !== undefined;
+                        return (
+                        <article
+                          data-answer-id={item.id}
+                          className={`group/card rounded-2xl border border-border/60 bg-card px-5 py-6 md:px-12 md:py-10 transition-opacity duration-200 ease-out ${
+                            item.hiddenInReader && !isEditing ? 'opacity-65' : ''
+                          }`}
+                        >
+                          {isEditing ? (
+                            <div className="space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
+                                <input
+                                  type="text"
+                                  aria-label="Answer title"
+                                  value={draftTitle}
+                                  onChange={(e) => setDraftTitle(e.target.value)}
+                                  className="min-w-0 flex-1 bg-transparent font-serif text-2xl font-semibold text-foreground outline-none md:text-3xl"
+                                />
+                                <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditorMode('write')}
+                                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                      editorMode === 'write' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                  >
+                                    Write
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditorMode('preview')}
+                                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                                      editorMode === 'preview' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                  >
+                                    Preview
+                                  </button>
+                                </div>
+                              </div>
+                              {editorMode === 'write' ? (
+                                <Textarea
+                                  autoFocus
+                                  aria-label="Answer content"
+                                  value={draftMarkdown}
+                                  onChange={(e) => setDraftMarkdown(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                      e.preventDefault();
+                                      saveEditingItem(item);
+                                    } else if (e.key === 'Escape') {
+                                      e.preventDefault();
+                                      cancelEditingItem(item);
+                                    }
+                                  }}
+                                  className="min-h-[240px] resize-y font-sans text-sm leading-relaxed"
+                                />
+                              ) : (
+                                <div className="min-h-[240px] rounded-lg border border-border/60 bg-background/40 p-4">
+                                  <MarkdownRenderer content={draftMarkdown} terms={item.explanation.terms} onTermClick={onTermClick} />
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs text-muted-foreground">Ctrl+Enter to save · Esc to cancel</span>
+                                <div className="flex items-center gap-2">
+                                  <Button size="sm" variant="ghost" onClick={() => cancelEditingItem(item)}>
+                                    Cancel
+                                  </Button>
+                                  <Button size="sm" onClick={() => saveEditingItem(item)}>
+                                    Save changes
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                          /* The card is there at once and its text comes in, once per page load. A new answer and the
+                             demo, which opens at the top, write themselves in; a saved notebook opens at its latest
+                             answer, so its text fades in instead. */
                           <Reveal once={item.id} effect={enters(item) || isDemo ? undefined : 'animate-in fade-in duration-500 ease-out'}>
                           <SelectableAnswer
                             title={item.explanation.title}
                             header={
-                              <h2 className="mb-6 border-b border-border/50 pb-4 font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">
-                                {item.explanation.title}
-                              </h2>
+                              <div className="mb-6 flex items-start justify-between gap-4 border-b border-border/50 pb-4">
+                                <div className="min-w-0">
+                                  <h2 className="font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">
+                                    {item.explanation.title}
+                                  </h2>
+                                  {(hasOriginal || item.hiddenInReader) && (
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                      {hasOriginal && <span>Edited</span>}
+                                      {hasOriginal && item.hiddenInReader && <span aria-hidden="true">·</span>}
+                                      {item.hiddenInReader && <span>Hidden from Read Notebook</span>}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className={`flex shrink-0 items-center gap-1 pt-1 transition-opacity duration-150 ${
+                                  item.pinned || isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100'
+                                }`}>
+                                  <button
+                                    type="button"
+                                    aria-pressed={!!item.pinned}
+                                    aria-label={item.pinned ? 'Unpin answer' : 'Pin answer'}
+                                    title={item.pinned ? 'Pinned to key takeaways' : 'Pin to key takeaways'}
+                                    onClick={() => onUpdateHistoryItem?.(item.id, (cur) => ({ ...cur, pinned: !cur.pinned }))}
+                                    className={`flex h-8 w-8 items-center justify-center rounded-md transition-[transform,background-color,color] duration-150 ease-out active:scale-90 ${
+                                      item.pinned ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                                    }`}
+                                  >
+                                    <Bookmark className={`h-4 w-4 ${item.pinned ? 'fill-current' : ''}`} strokeWidth={1.75} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Edit answer"
+                                    title="Edit answer"
+                                    onClick={() => startEditingItem(item)}
+                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
+                                  >
+                                    <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                                  </button>
+                                  <div className="relative" data-card-menu>
+                                    <button
+                                      type="button"
+                                      aria-haspopup="menu"
+                                      aria-expanded={isMenuOpen}
+                                      aria-label="More answer actions"
+                                      onClick={() => setOpenMenuItemId(isMenuOpen ? null : item.id)}
+                                      className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                                    </button>
+                                    {isMenuOpen && (
+                                      <div role="menu" className="absolute right-0 top-9 z-20 min-w-52 rounded-lg border border-border bg-popover p-1 shadow-md animate-in fade-in zoom-in-95 duration-100 ease-out">
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setOpenMenuItemId(null);
+                                            onUpdateHistoryItem?.(item.id, (cur) => ({ ...cur, hiddenInReader: !cur.hiddenInReader }));
+                                          }}
+                                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-foreground/5"
+                                        >
+                                          {item.hiddenInReader ? <Eye className="h-4 w-4" strokeWidth={1.75} /> : <EyeOff className="h-4 w-4" strokeWidth={1.75} />}
+                                          {item.hiddenInReader ? 'Show in Read Notebook' : 'Hide from Read Notebook'}
+                                        </button>
+                                        {hasOriginal && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => handleResetToOriginal(item)}
+                                            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-foreground/5"
+                                          >
+                                            <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
+                                            Reset to original
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => handleDeleteTurn(item, itemIndex)}
+                                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+                                        >
+                                          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                                          Delete turn
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
                             }
                             content={item.explanation.answerMarkdown}
                             terms={item.explanation.terms}
@@ -359,8 +838,10 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                           />
                           <SourcesCited refs={item.explanation.sourceRefs} />
                           </Reveal>
+                          )}
                         </article>
-                      )
+                        );
+                      })()
                     )}
                   </div>
                 )}
@@ -451,6 +932,14 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
         </div>
         <div className="mx-auto mt-2 flex max-w-[46rem] items-center gap-3 px-1 text-xs text-muted-foreground">
           <ModelPicker value={model} onChange={onModelChange} />
+          <button
+            type="button"
+            onClick={handleAddPersonalNote}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-95"
+          >
+            <NotebookPen className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>Add note</span>
+          </button>
           <span className="hidden min-w-0 flex-1 truncate md:block">Highlight any part of an answer to ask a follow-up about that passage.</span>
           {isVoiceSupported && (
             <span className="hidden shrink-0 items-center gap-1.5 lg:inline-flex">
