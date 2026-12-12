@@ -180,8 +180,8 @@ export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], 
   };
 
   const components = {
-    p: ({ children }: any) => <p className="mb-5 text-lg leading-[1.7] text-foreground/90">{processChildren(children)}</p>,
-    li: ({ children }: any) => <li className="mb-2 text-lg leading-[1.7] text-foreground/90">{processChildren(children)}</li>,
+    p: ({ children }: any) => <p className="mb-5 text-[length:var(--reader-body-size)] leading-[1.7] text-foreground/90">{processChildren(children)}</p>,
+    li: ({ children }: any) => <li className="mb-2 text-[length:var(--reader-body-size)] leading-[1.7] text-foreground/90">{processChildren(children)}</li>,
     h1: ({ children }: any) => <h3 id={getHeadingId(children)} className="scroll-mt-6 mt-10 mb-4 font-serif text-3xl font-semibold text-foreground">{processChildren(children)}</h3>,
     h2: ({ children }: any) => <h3 id={getHeadingId(children)} className="scroll-mt-6 mt-8 mb-3 font-serif text-2xl font-semibold text-foreground">{processChildren(children)}</h3>,
     h3: ({ children }: any) => <h3 id={getHeadingId(children)} className="scroll-mt-6 mt-6 mb-2 font-serif text-xl font-semibold text-foreground">{processChildren(children)}</h3>,
@@ -203,7 +203,7 @@ export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], 
   const normalizedContent = normalizeDisplayMath(content);
 
   return (
-    <div className="prose prose-stone dark:prose-invert max-w-none prose-headings:font-normal prose-code:before:content-none prose-code:after:content-none [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-2">
+    <div className="study-prose prose prose-stone dark:prose-invert max-w-none prose-headings:font-normal prose-code:before:content-none prose-code:after:content-none [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-2">
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false, errorColor: 'inherit' }]]}
