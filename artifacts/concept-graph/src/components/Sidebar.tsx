@@ -1,7 +1,7 @@
 import { useAuth } from '@/hooks/use-auth';
 import { useBilling } from '@/hooks/use-billing';
 import React, { useState } from 'react';
-import { FileText, Trash2, UploadCloud, Loader2, Plus, Edit2, Settings, MoreHorizontal, User } from 'lucide-react';
+import { FileText, Trash2, UploadCloud, Loader2, Plus, Edit2, Settings, MoreHorizontal, User, Check, X } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Chat } from '@/lib/db';
 import type { LectureSource } from '@workspace/api-client-react';
@@ -31,7 +31,7 @@ function NotebookMark() {
 // A section's bulk actions behind a "⋯" button, so destructive ones don't sit beside the heading in red
 function SectionMenu({ label, items, buttonRef }: {
   label: string;
-  items: { label: string; onSelect: () => void }[];
+  items: { label: string; onSelect: () => void; destructive?: boolean }[];
   buttonRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const [open, setOpen] = useState(false);
@@ -79,7 +79,11 @@ function SectionMenu({ label, items, buttonRef }: {
               type="button"
               role="menuitem"
               onClick={() => { setOpen(false); item.onSelect(); }}
-              className="block w-full whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-destructive transition-[transform,background-color] duration-150 ease-out hover:bg-destructive/10 focus-visible:bg-destructive/10 active:scale-[0.98]"
+              className={`block w-full whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-[transform,background-color] duration-150 ease-out active:scale-[0.98] ${
+                item.destructive === false
+                  ? 'text-foreground hover:bg-foreground/5 focus-visible:bg-foreground/5'
+                  : 'text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10'
+              }`}
             >
               {item.label}
             </button>
@@ -98,12 +102,13 @@ interface SidebarProps {
   onCreateChat: () => void;
   onSwitchChat: (id: string) => void;
   onDeleteChat: (id: string) => void;
+  onDeleteChats: (ids: string[]) => void;
   onDeleteAllChats: () => void;
   onRenameChat: (id: string, newTitle: string) => void;
   onSetSources: (sources: LectureSource[]) => void;
 }
 
-export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat, onSwitchChat, onDeleteChat, onDeleteAllChats, onRenameChat, onSetSources }: SidebarProps) {
+export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat, onSwitchChat, onDeleteChat, onDeleteChats, onDeleteAllChats, onRenameChat, onSetSources }: SidebarProps) {
   const { user } = useAuth();
   const { status: billing, synced: billingSynced, unavailable: billingUnavailable } = useBilling();
   const displayName = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User';
@@ -112,10 +117,59 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
-  // Which bulk removal is waiting for confirmation (opened from a section's ⋯ menu)
-  const [confirming, setConfirming] = useState<'notebooks' | 'materials' | null>(null);
+  const [isSelectingChats, setIsSelectingChats] = useState(false);
+  const [selectedChatIds, setSelectedChatIds] = useState<Set<string>>(() => new Set());
+  // Which bulk removal is waiting for confirmation (opened from a section's ⋯ menu or multi-select)
+  const [confirming, setConfirming] = useState<'notebooks' | 'selected-notebooks' | 'materials' | null>(null);
   const notebooksMenuRef = React.useRef<HTMLButtonElement>(null);
   const materialsMenuRef = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (!isSelectingChats) return;
+    const validIds = new Set(chats.map(c => c.id));
+    setSelectedChatIds(prev => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+    if (chats.length <= 1) {
+      setIsSelectingChats(false);
+      setSelectedChatIds(new Set());
+    }
+  }, [chats, isSelectingChats]);
+
+  React.useEffect(() => {
+    if (!isSelectingChats || confirming) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSelectingChats(false);
+        setSelectedChatIds(new Set());
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isSelectingChats, confirming]);
+
+  const toggleChatSelection = (id: string) => {
+    setSelectedChatIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const exitSelectionMode = () => {
+    setIsSelectingChats(false);
+    setSelectedChatIds(new Set());
+  };
+
+  const allChatsSelected = chats.length > 0 && selectedChatIds.size === chats.length;
+  const selectedCount = selectedChatIds.size;
 
   const processFilesRef = React.useRef<((files: File[]) => Promise<void>) | null>(null);
 
@@ -214,49 +268,152 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
       <div className="flex-1 overflow-y-auto flex flex-col scrollbar-thin">
         {/* Chats Section */}
         <div className="p-4 border-b border-border/50 shrink-0">
-          <div className="flex items-center justify-between px-2 mb-3">
-            <h2 className="text-sm font-medium text-muted-foreground">Notebooks</h2>
-            <div className="flex items-center gap-1">
-              {chats.length > 1 || chats[0]?.history?.length > 0 || chats[0]?.sources?.length > 0 ? (
-                <>
+          {isSelectingChats ? (
+            <div className="flex items-center justify-between gap-2 px-1 mb-3 min-h-8">
+              <span className="text-xs font-medium text-foreground tabular-nums truncate">
+                {selectedCount === 0 ? 'Select notebooks' : `${selectedCount} selected`}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedChatIds(allChatsSelected ? new Set() : new Set(chats.map(c => c.id)))
+                  }
+                  className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-[0.97]"
+                >
+                  {allChatsSelected ? 'None' : 'All'}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedCount === 0}
+                  onClick={() => setConfirming('selected-notebooks')}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-destructive transition-[transform,background-color,opacity] duration-150 ease-out hover:bg-destructive/10 disabled:opacity-40 disabled:hover:bg-transparent active:scale-[0.97]"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={exitSelectionMode}
+                  aria-label="Cancel selection"
+                  title="Cancel (Esc)"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between px-2 mb-3">
+              <h2 className="text-sm font-medium text-muted-foreground">Notebooks</h2>
+              <div className="flex items-center gap-1">
+                {chats.length > 1 || chats[0]?.history?.length > 0 || chats[0]?.sources?.length > 0 ? (
                   <SectionMenu
                     label="More notebook actions"
                     buttonRef={notebooksMenuRef}
-                    items={[{ label: 'Delete all notebooks…', onSelect: () => setConfirming('notebooks') }]}
+                    items={[
+                      ...(chats.length > 1
+                        ? [{
+                            label: 'Select notebooks…',
+                            destructive: false,
+                            onSelect: () => {
+                              setEditingChatId(null);
+                              setSelectedChatIds(new Set());
+                              setIsSelectingChats(true);
+                            },
+                          }]
+                        : []),
+                      { label: 'Delete all notebooks…', destructive: true, onSelect: () => setConfirming('notebooks') },
+                    ]}
                   />
-                  <AlertDialog open={confirming === 'notebooks'} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
-                    <AlertDialogContent onCloseAutoFocus={(e) => { e.preventDefault(); notebooksMenuRef.current?.focus(); }}>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Delete all notebooks?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Every notebook, with its messages, pages and PDFs, will be removed from this browser. This can’t be undone.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={onDeleteAllChats} variant="destructive">
-                          Delete all
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </>
-              ) : null}
-              <button onClick={onCreateChat} className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/5 active:scale-90" aria-label="New Notebook" title="New notebook">
-                <Plus className="w-4 h-4" strokeWidth={1.75} />
-              </button>
+                ) : null}
+                <button onClick={onCreateChat} className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/5 active:scale-90" aria-label="New Notebook" title="New notebook">
+                  <Plus className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              </div>
             </div>
-          </div>
+          )}
+
+          <AlertDialog open={confirming === 'notebooks'} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
+            <AlertDialogContent onCloseAutoFocus={(e) => { e.preventDefault(); notebooksMenuRef.current?.focus(); }}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete all notebooks?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Every notebook, with its messages, pages and PDFs, will be removed from this browser. This can’t be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={onDeleteAllChats} variant="destructive">
+                  Delete all
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <AlertDialog open={confirming === 'selected-notebooks'} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {selectedCount} {selectedCount === 1 ? 'notebook' : 'notebooks'}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  The selected {selectedCount === 1 ? 'notebook' : `${selectedCount} notebooks`}, with their messages, pages and PDFs, will be permanently removed. This can’t be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    onDeleteChats(Array.from(selectedChatIds));
+                    exitSelectionMode();
+                    setConfirming(null);
+                  }}
+                  variant="destructive"
+                >
+                  Delete {selectedCount}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
           <ul className="space-y-1">
-            {chats.map(chat => (
+            {chats.map(chat => {
+              const isSelected = selectedChatIds.has(chat.id);
+              return (
               <li
                 key={chat.id}
                 className={`group flex items-center gap-1 rounded-lg pr-1 transition-colors ${
-                  chat.id === activeChatId ? 'bg-card text-foreground' : 'text-foreground hover:bg-foreground/5'
+                  isSelectingChats
+                    ? isSelected
+                      ? 'bg-primary/10 text-foreground'
+                      : 'text-foreground hover:bg-foreground/5'
+                    : chat.id === activeChatId
+                      ? 'bg-card text-foreground'
+                      : 'text-foreground hover:bg-foreground/5'
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  {editingChatId === chat.id ? (
+                  {isSelectingChats ? (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      onClick={() => toggleChatSelection(chat.id)}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-[transform,background-color] duration-150 ease-out active:scale-[0.99]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-[background-color,border-color] duration-150 ease-out ${
+                          isSelected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-background'
+                        }`}
+                      >
+                        {isSelected && <Check className="h-3 w-3" strokeWidth={2.5} />}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate" title={chat.title}>{chat.title}</span>
+                    </button>
+                  ) : editingChatId === chat.id ? (
                     <input
                       autoFocus
                       aria-label="Notebook name"
@@ -290,6 +447,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
                   )}
                 </div>
 
+                {!isSelectingChats && (
                 <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                   <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className="flex h-8 w-8 items-center justify-center rounded-md transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/10 active:scale-90" aria-label={`Rename ${chat.title}`} title="Rename">
                     <Edit2 className="w-3.5 h-3.5" />
@@ -316,8 +474,10 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
                     </AlertDialogContent>
                   </AlertDialog>
                 </div>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
 
