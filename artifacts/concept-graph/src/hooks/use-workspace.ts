@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { loadAppState, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, HistoryItem } from '@/lib/db';
+import { loadAppState, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, HistoryItem, type NotebookAccentDot } from '@/lib/db';
 import { LectureSource } from '@workspace/api-client-react';
 import { createDemoChat } from '@/lib/demo';
 
@@ -86,6 +86,29 @@ export function useWorkspace() {
       chats: prev.chats.map(c => c.id === id ? { ...c, title, updatedAt: Date.now() } : c)
     }));
   }, [updateState]);
+
+  const updateChatMeta = useCallback(
+    (id: string, updates: { folder?: string | null; accentDot?: NotebookAccentDot | null }) => {
+      updateState(prev => ({
+        ...prev,
+        chats: prev.chats.map(c => {
+          if (c.id !== id) return c;
+          const next: Chat = { ...c, updatedAt: Date.now() };
+          if ('folder' in updates) {
+            const trimmed = updates.folder?.trim();
+            if (trimmed) next.folder = trimmed.slice(0, 40);
+            else delete next.folder;
+          }
+          if ('accentDot' in updates) {
+            if (updates.accentDot) next.accentDot = updates.accentDot;
+            else delete next.accentDot;
+          }
+          return next;
+        }),
+      }));
+    },
+    [updateState],
+  );
 
   const activeChat = state?.chats.find(c => c.id === state.activeChatId) || state?.chats[0] || null;
 
@@ -206,6 +229,7 @@ export function useWorkspace() {
     deleteChats,
     deleteAllChats,
     renameChat,
+    updateChatMeta,
     addTab,
     closeTab,
     switchTab,
