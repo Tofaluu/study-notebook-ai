@@ -49,6 +49,8 @@ export interface FollowUpTab extends BaseTab {
 
 export type WorkspaceTab = ChatTab | ConceptTab | FollowUpTab;
 
+export type NotebookAccentDot = 'teal' | 'sage' | 'amber' | 'rose' | 'slate';
+
 export interface Chat {
   id: string;
   title: string;
@@ -58,6 +60,8 @@ export interface Chat {
   sources: LectureSource[];
   tabs: WorkspaceTab[];
   activeTabId: string;
+  folder?: string;
+  accentDot?: NotebookAccentDot;
 }
 
 export interface AppState {

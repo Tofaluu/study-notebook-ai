@@ -44,7 +44,7 @@ export default function Home() {
   }, [selectedModel]);
   const fontsReady = useFontsReady();
   const {
-    state, activeChat, createChat, openDemo, switchChat, deleteChat, deleteChats, deleteAllChats, renameChat,
+    state, activeChat, createChat, openDemo, switchChat, deleteChat, deleteChats, deleteAllChats, renameChat, updateChatMeta,
     addTab, closeTab, switchTab, updateTab, reorderTabs, setSources, addHistory, removeHistoryItem, removeHistoryItems, updateHistoryItem
   } = useWorkspace();
 
@@ -284,6 +284,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
         onDeleteChats={deleteChats}
         onDeleteAllChats={deleteAllChats}
         onRenameChat={renameChat}
+        onUpdateChatMeta={updateChatMeta}
         onSetSources={(sources) => {
           if (activeChat) {
             const added = sources.length - activeChat.sources.length;
