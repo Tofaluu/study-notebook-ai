@@ -1,20 +1,25 @@
-import type { LectureSource } from "@workspace/api-zod";
+import type { ChatTurn, LectureSource } from "@workspace/api-zod";
+import { MAX_SOURCE_CHARS } from "@workspace/study-core";
 import { formatSources } from "./normalize";
 
 // Prompt text is kept verbatim from the original routes; only the inputs are parameterized.
 
-export function buildStudyPrompt(prompt: string, sources: LectureSource[]): string {
+export function buildStudyPrompt(prompt: string, sources: LectureSource[], history: ChatTurn[] = []): string {
+  const turns = history.map(({ role, text }) => `${role === "user" ? "User" : "AI"}: ${text}`).join("\n\n");
+  const question = turns ? `PREVIOUS CHAT HISTORY FOR CONTEXT:\n${turns}\n\nCURRENT QUESTION:\n${prompt.trim()}` : prompt.trim();
+  // Only what was asked helps find pages; a long answer would drown out the new question
+  const asked = history.filter(({ role }) => role === "user").map(({ text }) => text).join(" ");
   return `You are a patient and knowledgeable tutor. Give the student a high-quality, educational answer to their question. Start with a direct explanation, use examples where helpful, and build from familiar ideas toward complex details. Use Markdown headings, paragraphs, lists, and formatting when useful. Use LaTeX delimiters ($...$ for inline math and $$...$$ for display math). IMPORTANT: Never place ordinary English text or markdown formatting (like bold/italics) inside LaTeX math blocks; only mathematical formulas go inside math delimiters.
 
   QUESTION:
-  ${prompt.trim() || "Explain the main ideas in these lecture materials."}
+  ${question || "Explain the main ideas in these lecture materials."}
   
   You must generate a short, descriptive title for your explanation in the title field. Identify 2-12 specialized terms, concepts, or jargon used verbatim in your answer that a beginner to the topic might not know. Do not include ordinary everyday words. Each term must appear exactly in answerMarkdown with the same spelling and capitalization. For every term, provide the sentence or short phrase where it appears as contextSnippet and a one-sentence plainDefinition. Do not add special markup around these terms; the client will underline them. If the user is just making small talk or greeting you without asking an educational question (and no images or lecture materials are involved), just respond normally and return an empty terms array.
 
 If lecture sources are supplied, prioritize them and cite only real source IDs/pages from the material. Include short verbatim excerpts. If no sources are supplied, answer from general knowledge and return an empty sourceRefs array.
 
 LECTURE SOURCES:
-${formatSources(sources, prompt) || "No lecture sources were uploaded."}`;
+${formatSources(sources, prompt, MAX_SOURCE_CHARS, asked) || "No lecture sources were uploaded."}`;
 }
 
 export function buildConceptPrompt(term: string, context: string | undefined, sources: LectureSource[]): string {

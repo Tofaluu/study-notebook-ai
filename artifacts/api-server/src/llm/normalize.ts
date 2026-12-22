@@ -69,8 +69,9 @@ export function formatSources(
   sources: Array<Pick<LectureSource, "id" | "name" | "pages">>,
   query: string,
   maxChars = MAX_SOURCE_CHARS,
+  earlier = "",
 ): string {
-  const selected = selectPages(sources, query, maxChars);
+  const selected = selectPages(sources, query, maxChars, earlier);
   const text = selected
     .flatMap((source) => source.pages.map((page) => `${pageHeader(source, page.pageNumber)}${page.text}`))
     .join("\n");

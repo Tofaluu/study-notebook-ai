@@ -41,8 +41,8 @@ const fromTheStart = (limit: number) => {
   let room = limit;
   return new Set(pages.filter((page) => (room -= sourceLength([{ ...book, pages: [page] }])) >= 0).map((page) => page.pageNumber));
 };
-const ranked = (question: string, limit: number) =>
-  new Set(selectPages([book], question, limit).flatMap((source) => source.pages.map((page) => page.pageNumber)));
+const ranked = (question: string, limit: number, earlier = "") =>
+  new Set(selectPages([book], question, limit, earlier).flatMap((source) => source.pages.map((page) => page.pageNumber)));
 
 console.log(`Page selection, ${set.questions.length} questions`);
 for (const limit of [MAX_SOURCE_CHARS, 60_000, 20_000]) {
@@ -63,7 +63,25 @@ for (const limit of [MAX_SOURCE_CHARS, 60_000, 20_000]) {
   );
 }
 
-// 2. Citation check, on every tenth sentence in the book
+// 2. The same questions in the middle of a chat, at the app's limit
+const pagesFor = ([first, last]: number[]) => Array.from({ length: last - first + 1 }, (_, i) => first + i + set.firstBookPage - 1);
+const total = set.questions.length;
+const found = (sentFor: (i: number) => Set<number>, wantedFor: (i: number) => number[]) =>
+  percent(set.questions.filter((_, i) => { const sent = sentFor(i); return wantedFor(i).every((page) => sent.has(page)); }).length, total);
+
+for (const limit of [MAX_SOURCE_CHARS, 60_000]) {
+  // The turn before is about a section a third of the book away, and its answer is as long as a page
+  const before = (i: number) => set.questions[(i + 13) % total];
+  const answerTo = (i: number) => pages[pagesFor(before(i).pages)[0] - 1].text;
+  const own = (i: number) => pagesFor(set.questions[i].pages);
+  console.log(`\nIn a chat, ${limit.toLocaleString("en-US")} characters`);
+  console.log(`  new topic, whole chat used as the query    ${found((i) => ranked(`${before(i).ask} ${answerTo(i)} ${set.questions[i].ask}`, limit), own)}`);
+  console.log(`  new topic, earlier questions weighed less  ${found((i) => ranked(set.questions[i].ask, limit, before(i).ask), own)}`);
+  console.log(`  "Can you give me an example?" on its own   ${found(() => ranked("Can you give me an example?", limit), own)}`);
+  console.log(`  "Can you give me an example?" in the chat  ${found((i) => ranked("Can you give me an example?", limit, set.questions[i].ask), own)}`);
+}
+
+// 3. Citation check, on every tenth sentence in the book
 const sentences = pages.flatMap(({ pageNumber, text }) =>
   (text.replace(/\s+/g, " ").match(/[A-Z][^.!?]{50,220}[.!?](?= |$)/g) ?? []).map((quote) => ({ pageNumber, quote })),
 );

@@ -44,6 +44,15 @@ Also: OpenAI, Anthropic or Gemini models, with your own key if you like (kept in
 
 Most misses at 60,000 characters still send part of the section. The one complete miss shows where word matching gives out: "make the plus sign work on my own objects" never finds the pages on *operator overloading*.
 
+Real questions come mid-chat, so each one was also asked right after an answer about a different section:
+
+| At the app's limit | Whole chat as the search | Question first, earlier questions weighed less |
+|---|---|---|
+| A question on a new topic | 48% | **98%** |
+| "Can you give me an example?" | – | **95%** (40% without the earlier question) |
+
+The first column is how the app used to work. Long answers drowned out the new question, and measuring it is what fixed it.
+
 | Citation check, 256 sentences from the book | |
 |---|---|
 | Real quotes accepted | 256 of 256 |

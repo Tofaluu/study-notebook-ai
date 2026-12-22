@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ChatTurn } from './chatTurn';
 import type { LectureSource } from './lectureSource';
 import type { StudyModel } from './studyModel';
 
@@ -12,4 +13,6 @@ export interface StudyExplanationInput {
   prompt: string;
   model?: StudyModel;
   sources: LectureSource[];
+  /** The turns before this question, oldest first */
+  history?: ChatTurn[];
 }
