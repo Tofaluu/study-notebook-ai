@@ -42,7 +42,7 @@ Also: OpenAI, Anthropic or Gemini models, with your own key if you like (kept in
 | 60,000 characters (13%) | 0% | 83% |
 | 20,000 characters (4%) | 0% | 68% |
 
-The smaller limits show where word matching gives out: it misses "leave a note in my code" for *comments*, and "count how many times each letter appears" for *dictionary as a collection of counters*.
+Most misses at 60,000 characters still send part of the section. The one complete miss shows where word matching gives out: "make the plus sign work on my own objects" never finds the pages on *operator overloading*.
 
 | Citation check, 256 sentences from the book | |
 |---|---|
