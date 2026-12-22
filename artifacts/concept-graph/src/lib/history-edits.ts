@@ -26,3 +26,15 @@ export function restoreOriginal(item: HistoryItem): HistoryItem {
     explanation: { ...item.explanation, title, answerMarkdown: item.originalAnswerMarkdown },
   };
 }
+
+/** A question with no answer before the next one: its request failed, or the page was closed before it finished. */
+export function isUnanswered(history: HistoryItem[], index: number): boolean {
+  if (history[index]?.type !== 'user') return false;
+  return history.slice(index + 1).find((item) => item.type !== 'note')?.type !== 'ai';
+}
+
+/** What a notebook is called after its first question. */
+export function titleFrom(question: string): string {
+  const firstLine = question.trim().split('\n')[0];
+  return (firstLine.length > 50 ? `${firstLine.slice(0, 50).trim()}...` : firstLine) || 'Untitled Session';
+}
