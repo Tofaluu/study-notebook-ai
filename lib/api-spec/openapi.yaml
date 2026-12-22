@@ -129,6 +129,11 @@ components:
       properties:
         error:
           type: string
+        code:
+          type: string
+          description: What went wrong, such as missing_key, invalid_key, quota_exceeded, rate_limited or bad_reply.
+        title:
+          type: string
       required: [error]
     LecturePage:
       type: object

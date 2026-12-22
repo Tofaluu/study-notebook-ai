@@ -1,4 +1,4 @@
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import {
   ExplainStudyTopicBody,
   ExplainStudyTopicResponse,
@@ -6,13 +6,15 @@ import {
   ExplainTechnicalConceptResponse,
   ExplainSelectedPassageBody,
   ExplainSelectedPassageResponse,
+  type LectureSource,
 } from "@workspace/api-zod";
-import { DEFAULT_MODEL, generateStructured, resolveProvider } from "../llm/providers";
-import { getErrorMessage, imagesFromSources, normalizeExplanation } from "../llm/normalize";
+import { readPartialString, type StudyStreamEvent } from "@workspace/study-core";
+import { DEFAULT_MODEL, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
+import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation } from "../llm/normalize";
 import { buildConceptPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
 import { selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
 import { withGroundedCitations } from "../llm/citations";
-import type { ProviderAdapter, TokenUsage } from "../llm/types";
+import type { JsonSchema, ProviderAdapter, TokenUsage } from "../llm/types";
 import { gemini } from "../llm/gemini";
 import { openai } from "../llm/openai";
 import { isSupportedAudioType, transcribeAudio, type TranscribeProviderId } from "../llm/transcribe";
@@ -53,105 +55,165 @@ function missingKeyMessage(provider: ProviderAdapter, action: string): string {
   return `Your ${provider.displayName} API key is not configured. Sign up via Plan & Usage for 15 free questions on Gemini Flash, or add your own key in API Key Settings to ${action}.`;
 }
 
-function buildAccessDeniedExplanation(
+function describeDenial(
   access: Extract<ExecutionAccessResult, { allowed: false }>,
   provider: ProviderAdapter,
   action: string,
-): { title: string; answerMarkdown: string } {
+): { status: number; code: string; title: string; error: string } {
   if (access.reason === "pro_model_required") {
     return {
+      status: 402,
+      code: access.reason,
       title: "Pro Plan or API Key Required",
-      answerMarkdown: `This model requires the **Pro Plan** or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to **Gemini 3.8 Flash** to use your free questions.`,
+      error: `This model requires the Pro Plan or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to Gemini 3.8 Flash to use your free questions.`,
     };
   }
 
   if (access.reason === "quota_exceeded") {
-    if (access.subscription?.plan === "pro") {
-      return {
-        title: "Monthly Pro Limit Reached",
-        answerMarkdown: `You've used 100% of your included monthly Pro usage for this billing period. View your subscription in Plan & Usage, or add your own ${provider.displayName} API key in API Key Settings for unlimited usage.`,
-      };
-    }
+    const isPro = access.subscription?.plan === "pro";
     const limit = access.subscription?.queriesLimit ?? FREE_QUERY_LIMIT;
     return {
-      title: "Free Limit Reached",
-      answerMarkdown: `You've used all ${limit} free questions included with your account. Upgrade to Pro in Plan & Usage to unlock all Gemini, OpenAI, and Claude models, or add your own ${provider.displayName} API key in API Key Settings for unlimited usage.`,
+      status: 402,
+      code: access.reason,
+      title: isPro ? "Monthly Pro Limit Reached" : "Free Limit Reached",
+      error: isPro
+        ? `You've used 100% of your included monthly Pro usage for this billing period. View your subscription in Plan & Usage, or add your own ${provider.displayName} API key in API Key Settings for unlimited usage.`
+        : `You've used all ${limit} free questions included with your account. Upgrade to Pro in Plan & Usage to unlock all Gemini, OpenAI, and Claude models, or add your own ${provider.displayName} API key in API Key Settings for unlimited usage.`,
     };
   }
 
-  return {
-    title: "API Key Required",
-    answerMarkdown: missingKeyMessage(provider, action),
+  return { status: 401, code: "missing_key", title: "API Key Required", error: missingKeyMessage(provider, action) };
+}
+
+interface StudyTask {
+  endpoint: "explain" | "concept" | "followup";
+  /** Completes "add your own key to ..." when there is no key to use */
+  action: string;
+  model?: string;
+  prompt: string;
+  schema: JsonSchema;
+  sources: LectureSource[];
+  /** Strict parse of the repaired reply */
+  parse: (explanation: object) => unknown;
+}
+
+/**
+ * Runs one study question for a route. A client that accepts NDJSON gets the title and text as they are written,
+ * then the checked result; any other gets the result alone. Hanging up stops the model too.
+ */
+async function answerStudyTask(req: Request, res: Response, task: StudyTask): Promise<void> {
+  const model = task.model ?? DEFAULT_MODEL;
+  const provider = resolveProvider(model);
+  const access = await resolveExecutionAccess({
+    req,
+    model,
+    provider: provider.id,
+    userProvidedKey: getApiKey(req, provider),
+  });
+  logStudyAccess(access, task.endpoint, model, provider.id);
+
+  if (!access.allowed) {
+    const { status, ...denial } = describeDenial(access, provider, task.action);
+    res.status(status).json(denial);
+    return;
+  }
+
+  const hangUp = new AbortController();
+  res.on("close", () => {
+    if (!res.writableFinished) hangUp.abort();
+  });
+
+  const streams = req.get("accept")?.includes("application/x-ndjson") ?? false;
+  const send = (event: StudyStreamEvent) => {
+    // Headers wait for the first event, so a request that fails outright still gets a real status code
+    if (!res.headersSent) {
+      res.writeHead(200, {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      });
+    }
+    res.write(`${JSON.stringify(event)}\n`);
   };
+
+  let received = "";
+  let titleSent = false;
+  let textSent = 0;
+  const forward = (json: string) => {
+    received = json;
+    const text = readPartialString(json, "answerMarkdown") ?? "";
+    // The title is whole once the answer has started
+    if (!titleSent && text) {
+      const title = readPartialString(json, "title");
+      if (title) {
+        titleSent = true;
+        send({ type: "title", title });
+      }
+    }
+    if (text.length > textSent) {
+      send({ type: "text", text: text.slice(textSent) });
+      textSent = text.length;
+    }
+  };
+
+  try {
+    let usage: TokenUsage | undefined;
+    const raw = await generateStructured({
+      prompt: task.prompt,
+      schema: task.schema,
+      model,
+      apiKey: access.apiKey,
+      images: imagesFromSources(task.sources),
+      signal: hangUp.signal,
+      onUsage: (u) => {
+        usage = u;
+      },
+      ...(streams ? { onPartial: forward } : {}),
+    });
+
+    await access.consumeQuota(usage);
+
+    const result = task.parse(withGroundedCitations(normalizeExplanation(raw), task.sources) as object);
+    if (!streams) {
+      res.json(result);
+      return;
+    }
+    send({ type: "done", result });
+    res.end();
+  } catch (error) {
+    if (hangUp.signal.aborted) {
+      // An answer stopped partway was still written, so it counts; one stopped before it started does not
+      if (textSent > 0) await access.consumeQuota(estimateUsage(task.prompt, received));
+      return;
+    }
+    req.log.error({ err: error, endpoint: task.endpoint }, "Study request failed");
+    const { status, ...failure } = describeFailure(error);
+    if (res.headersSent) {
+      send({ type: "error", ...failure });
+      res.end();
+    } else {
+      res.status(status).json(failure);
+    }
+  }
 }
 
 router.post("/study/explain", async (req, res) => {
   const parsed = ExplainStudyTopicBody.safeParse(req.body);
-  if (!parsed.success) {
-    req.log.error({ err: parsed.error }, "Invalid study explanation request");
+  if (!parsed.success || (!parsed.data.prompt.trim() && parsed.data.sources.length === 0)) {
     res.status(400).json({ error: "Add a question or lecture PDF." });
     return;
   }
 
   const { prompt, sources, model } = parsed.data;
-  if (!prompt.trim() && sources.length === 0) {
-    res.status(400).json({ error: "Add a question or lecture PDF." });
-    return;
-  }
-
-  const effectiveModel = model ?? DEFAULT_MODEL;
-  const provider = resolveProvider(effectiveModel);
-  const access = await resolveExecutionAccess({
-    req,
-    model: effectiveModel,
-    provider: provider.id,
-    userProvidedKey: getApiKey(req, provider),
+  await answerStudyTask(req, res, {
+    endpoint: "explain",
+    action: "start using the Study Notebook",
+    model,
+    prompt: buildStudyPrompt(prompt, sources),
+    schema: studyExplanationSchema,
+    sources,
+    parse: (explanation) => ExplainStudyTopicResponse.parse({ ...explanation, generatedAt: new Date().toISOString() }),
   });
-  logStudyAccess(access, "explain", effectiveModel, provider.id);
-
-  if (!access.allowed) {
-    const denied = buildAccessDeniedExplanation(access, provider, "start using the Study Notebook");
-    res.json({
-      title: denied.title,
-      answerMarkdown: denied.answerMarkdown,
-      terms: [],
-      sourceRefs: [],
-      generatedAt: new Date().toISOString(),
-    });
-    return;
-  }
-
-  try {
-    let usage: TokenUsage | undefined;
-    const raw = await generateStructured({
-      prompt: buildStudyPrompt(prompt, sources),
-      schema: studyExplanationSchema,
-      model: effectiveModel,
-      apiKey: access.apiKey,
-      images: imagesFromSources(sources),
-      onUsage: (u) => {
-        usage = u;
-      },
-    });
-
-    await access.consumeQuota(usage);
-
-    res.json(
-      ExplainStudyTopicResponse.parse({
-        ...(withGroundedCitations(normalizeExplanation(raw), sources) as object),
-        generatedAt: new Date().toISOString(),
-      }),
-    );
-  } catch (error) {
-    req.log.error({ err: error }, "Study explanation failed");
-    res.json({
-      title: "Unable to Complete Request",
-      answerMarkdown: getErrorMessage(error),
-      terms: [],
-      sourceRefs: [],
-      generatedAt: new Date().toISOString(),
-    });
-  }
 });
 
 router.post("/study/concepts/explain", async (req, res) => {
@@ -162,52 +224,15 @@ router.post("/study/concepts/explain", async (req, res) => {
   }
 
   const { term, context, sources, model } = parsed.data;
-  const effectiveModel = model ?? DEFAULT_MODEL;
-  const provider = resolveProvider(effectiveModel);
-  const access = await resolveExecutionAccess({
-    req,
-    model: effectiveModel,
-    provider: provider.id,
-    userProvidedKey: getApiKey(req, provider),
+  await answerStudyTask(req, res, {
+    endpoint: "concept",
+    action: "explain concepts",
+    model,
+    prompt: buildConceptPrompt(term, context, sources),
+    schema: technicalConceptSchema,
+    sources,
+    parse: (explanation) => ExplainTechnicalConceptResponse.parse(explanation),
   });
-  logStudyAccess(access, "concept", effectiveModel, provider.id);
-
-  if (!access.allowed) {
-    const denied = buildAccessDeniedExplanation(access, provider, "explain concepts");
-    res.json({
-      title: denied.title,
-      answerMarkdown: denied.answerMarkdown,
-      prerequisiteTerms: [],
-      sourceRefs: [],
-    });
-    return;
-  }
-
-  try {
-    let usage: TokenUsage | undefined;
-    const raw = await generateStructured({
-      prompt: buildConceptPrompt(term, context, sources),
-      schema: technicalConceptSchema,
-      model: effectiveModel,
-      apiKey: access.apiKey,
-      images: imagesFromSources(sources),
-      onUsage: (u) => {
-        usage = u;
-      },
-    });
-
-    await access.consumeQuota(usage);
-
-    res.json(ExplainTechnicalConceptResponse.parse(withGroundedCitations(normalizeExplanation(raw), sources)));
-  } catch (error) {
-    req.log.error({ err: error }, "Technical concept explanation failed");
-    res.json({
-      title: "Unable to Complete Request",
-      answerMarkdown: getErrorMessage(error),
-      prerequisiteTerms: [],
-      sourceRefs: [],
-    });
-  }
 });
 
 router.post("/study/follow-ups/explain", async (req, res) => {
@@ -218,52 +243,15 @@ router.post("/study/follow-ups/explain", async (req, res) => {
   }
 
   const { selectedText, question, answerContext, sources, model } = parsed.data;
-  const effectiveModel = model ?? DEFAULT_MODEL;
-  const provider = resolveProvider(effectiveModel);
-  const access = await resolveExecutionAccess({
-    req,
-    model: effectiveModel,
-    provider: provider.id,
-    userProvidedKey: getApiKey(req, provider),
+  await answerStudyTask(req, res, {
+    endpoint: "followup",
+    action: "ask follow-up questions",
+    model,
+    prompt: buildFollowUpPrompt(selectedText, question, answerContext, sources),
+    schema: selectedPassageSchema,
+    sources,
+    parse: (explanation) => ExplainSelectedPassageResponse.parse(explanation),
   });
-  logStudyAccess(access, "followup", effectiveModel, provider.id);
-
-  if (!access.allowed) {
-    const denied = buildAccessDeniedExplanation(access, provider, "ask follow-up questions");
-    res.json({
-      title: denied.title,
-      answerMarkdown: denied.answerMarkdown,
-      terms: [],
-      sourceRefs: [],
-    });
-    return;
-  }
-
-  try {
-    let usage: TokenUsage | undefined;
-    const raw = await generateStructured({
-      prompt: buildFollowUpPrompt(selectedText, question, answerContext, sources),
-      schema: selectedPassageSchema,
-      model: effectiveModel,
-      apiKey: access.apiKey,
-      images: imagesFromSources(sources),
-      onUsage: (u) => {
-        usage = u;
-      },
-    });
-
-    await access.consumeQuota(usage);
-
-    res.json(ExplainSelectedPassageResponse.parse(withGroundedCitations(normalizeExplanation(raw), sources)));
-  } catch (error) {
-    req.log.error({ err: error }, "Selected passage explanation failed");
-    res.json({
-      title: "Unable to Complete Request",
-      answerMarkdown: getErrorMessage(error),
-      terms: [],
-      sourceRefs: [],
-    });
-  }
 });
 
 router.post("/study/voice/action", async (req, res) => {

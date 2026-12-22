@@ -1,5 +1,5 @@
 import type { ProviderAdapter } from "./types";
-import { stripDataUrlPrefix } from "./normalize";
+import { stripDataUrlPrefix, wrapPlainAnswer } from "./normalize";
 
 const SYSTEM_PROMPT =
   "You must use the provided tool to output your response. IMPORTANT: Never generate XML or HTML tags inside the JSON strings. The 'terms' must be placed inside the proper JSON array, NOT hallucinated as XML tags inside the answerMarkdown string.";
@@ -7,6 +7,12 @@ const SYSTEM_PROMPT =
 type AnthropicContentPart =
   | { type: "text"; text: string }
   | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+
+interface StreamEvent {
+  type?: string;
+  error?: { message?: string };
+  delta?: { type?: string; partial_json?: string; text?: string };
+}
 
 interface MessagesResponse {
   error?: { message?: string };
@@ -70,19 +76,33 @@ export const anthropic: ProviderAdapter = {
     // If the model ignored the tool and answered conversationally, wrap the text gracefully
     const textBlock = response.content?.find((block) => block.type === "text");
     if (textBlock?.text) {
-      return JSON.stringify({
-        title: "Response",
-        answerMarkdown: textBlock.text,
-        terms: [],
-        sourceRefs: [],
-      });
+      return wrapPlainAnswer(textBlock.text);
     }
 
     throw new Error("API returned an empty response. Payload was: " + JSON.stringify(payload));
   },
 
+  toStreaming({ url, headers, body }) {
+    // Without eager streaming the API holds each field back until it is complete, so the answer would land in one piece
+    const { tools, ...rest } = body as { tools: object[] };
+    return { url, headers, body: { ...rest, tools: tools.map((tool) => ({ ...tool, eager_input_streaming: true })), stream: true } };
+  },
+
+  extractDelta(event) {
+    const { type, error, delta } = event as StreamEvent;
+    if (type === "error") throw new Error(`Anthropic API Error: ${error?.message}`);
+    return delta?.type === "input_json_delta" ? delta.partial_json : undefined;
+  },
+
+  extractPlainDelta(event) {
+    const { delta } = event as StreamEvent;
+    return delta?.type === "text_delta" ? delta.text : undefined;
+  },
+
   extractUsage(payload) {
-    const usage = (payload as MessagesResponse).usage;
+    // A stream reports input tokens on its first event, nested under "message", and output tokens on its last
+    const { usage: ownUsage, message } = payload as MessagesResponse & { message?: MessagesResponse };
+    const usage = ownUsage ?? message?.usage;
     if (!usage) return undefined;
     return {
       inputTokens: typeof usage.input_tokens === "number" ? usage.input_tokens : 0,

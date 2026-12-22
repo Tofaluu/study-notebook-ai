@@ -30,7 +30,7 @@ function mockProvider(payload: unknown, status = 200) {
   });
 }
 
-type ExplanationBody = { title: string; answerMarkdown: string; terms?: unknown[]; generatedAt?: string };
+type ExplanationBody = { error?: string; code?: string; title: string; answerMarkdown: string; terms?: unknown[]; generatedAt?: string };
 
 function post(path: string, body: unknown, headers: Record<string, string> = {}) {
   return realFetch(`${baseUrl}/api${path}`, {
@@ -57,7 +57,8 @@ describe("POST /api/study/explain", () => {
     const response = await post("/study/explain", { prompt: "What is a stack?", sources: [], model: "claude-sonnet-5-5" });
     const body = (await response.json()) as ExplanationBody;
     expect(body.title).toBe("API Key Required");
-    expect(body.answerMarkdown).toContain("Anthropic API key is not configured");
+    expect(response.status).toBe(401);
+    expect(body.error).toContain("Anthropic API key is not configured");
   });
 
   it("checks citations against the lecture and ignores malformed ones", async () => {
@@ -125,7 +126,7 @@ describe("POST /api/study/explain", () => {
     );
   });
 
-  it("turns provider failures into a readable answer instead of a 500", async () => {
+  it("reports a bad key as a 401 the reader can act on, never as an answer", async () => {
     mockProvider({ error: "invalid" }, 401);
     const response = await post(
       "/study/explain",
@@ -133,9 +134,108 @@ describe("POST /api/study/explain", () => {
       { "x-gemini-api-key": "bad" },
     );
     const body = (await response.json()) as ExplanationBody;
-    expect(response.status).toBe(200);
-    expect(body.title).toBe("Unable to Complete Request");
-    expect(body.answerMarkdown).toContain("invalid or unauthorized");
+    expect(response.status).toBe(401);
+    expect(body).toEqual({ code: "invalid_key", error: expect.stringContaining("invalid or unauthorized") });
+  });
+
+  it("reports a reply that isn't JSON as malformed", async () => {
+    mockProvider({ candidates: [{ content: { parts: [{ text: '{"title":"Cut o' }] } }] });
+    const response = await post("/study/explain", { prompt: "Hi", sources: [] }, { "x-gemini-api-key": "key" });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ code: "bad_reply" });
+  });
+});
+
+describe("streaming", () => {
+  const reply = JSON.stringify({ title: "Stacks", answerMarkdown: "Last in,\nfirst out: $\\neq$ FIFO.", terms: [], sourceRefs: [] });
+  const half = Math.floor(reply.length / 2);
+  const sse = (...events: unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+
+  /** Answers provider calls with an event stream, cut into 7-byte chunks. */
+  function mockStream(body: string) {
+    const bytes = new TextEncoder().encode(body);
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).startsWith(baseUrl)) return realFetch(input, init);
+      let at = 0;
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            if (at >= bytes.length) return controller.close();
+            controller.enqueue(bytes.slice(at, (at += 7)));
+          },
+        }),
+      );
+    });
+  }
+
+  async function ask(model: string, key: string) {
+    const response = await post(
+      "/study/explain",
+      { prompt: "What is a stack?", sources: [], model },
+      { accept: "application/x-ndjson", [key]: "key" },
+    );
+    const events = (await response.text()).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+    return { response, events };
+  }
+
+  const providers: Array<[string, string, string, string]> = [
+    ["OpenAI", "gpt-6-luna", "x-openai-api-key", sse({ choices: [{ delta: { content: reply.slice(0, half) } }] }, { choices: [{ delta: { content: reply.slice(half) } }] }) + "data: [DONE]\n\n"],
+    ["Anthropic", "claude-sonnet-5-5", "x-anthropic-api-key", sse(
+      { type: "message_start", message: { usage: { input_tokens: 9, output_tokens: 1 } } },
+      { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: reply.slice(0, half) } },
+      { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: reply.slice(half) } },
+      { type: "message_delta", usage: { output_tokens: 40 } },
+    )],
+    ["Gemini", "gemini-3.8-flash", "x-gemini-api-key", sse({ candidates: [{ content: { parts: [{ text: reply.slice(0, half) }] } }] }, { candidates: [{ content: { parts: [{ text: reply.slice(half) }] } }] })],
+  ];
+
+  it.each(providers)("streams %s's text, then the checked result", async (_name, model, key, body) => {
+    mockStream(body);
+    const { response, events } = await ask(model, key);
+    expect(response.headers.get("content-type")).toContain("application/x-ndjson");
+    expect(events[0]).toEqual({ type: "title", title: "Stacks" });
+    const text = events.filter((event) => event.type === "text").map((event) => event.text).join("");
+    expect(text).toBe("Last in,\nfirst out: $\\neq$ FIFO.");
+    expect(events.at(-1)).toMatchObject({ type: "done", result: { title: "Stacks", answerMarkdown: text, sourceRefs: [] } });
+  });
+
+  it("keeps an answer Claude wrote as prose instead of calling the tool", async () => {
+    mockStream(sse({ type: "content_block_delta", delta: { type: "text_delta", text: "Hi! What are you studying?" } }));
+    const { events } = await ask("claude-sonnet-5-5", "x-anthropic-api-key");
+    expect(events).toEqual([{ type: "done", result: expect.objectContaining({ answerMarkdown: "Hi! What are you studying?" }) }]);
+  });
+
+  it("ends with an error event when the reply is cut off partway", async () => {
+    mockStream(sse({ candidates: [{ content: { parts: [{ text: reply.slice(0, half) }] } }] }));
+    const { events } = await ask("gemini-3.8-flash", "x-gemini-api-key");
+    expect(events.at(-1)).toMatchObject({ type: "error", code: "bad_reply" });
+  });
+
+  it("keeps a real status code when the provider refuses before writing", async () => {
+    mockProvider({ error: "slow down" }, 429);
+    const { response, events } = await ask("gemini-3.8-flash", "x-gemini-api-key");
+    expect(response.status).toBe(429);
+    expect(events[0]).toMatchObject({ code: "rate_limited" });
+  });
+
+  it("stops the provider when the reader hangs up", async () => {
+    let providerSignal: AbortSignal | null | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).startsWith(baseUrl)) return realFetch(input, init);
+      providerSignal = init?.signal;
+      return new Promise((_, reject) => providerSignal!.addEventListener("abort", () => reject(new Error("aborted"))));
+    });
+    const reader = new AbortController();
+    const pending = realFetch(`${baseUrl}/api/study/explain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", accept: "application/x-ndjson", "x-gemini-api-key": "key" },
+      body: JSON.stringify({ prompt: "Hi", sources: [] }),
+      signal: reader.signal,
+    });
+    await vi.waitFor(() => expect(providerSignal).toBeDefined());
+    reader.abort();
+    await expect(pending).rejects.toThrow();
+    await vi.waitFor(() => expect(providerSignal!.aborted).toBe(true));
   });
 });
 
