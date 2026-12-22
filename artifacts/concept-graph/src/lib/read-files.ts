@@ -13,15 +13,37 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
+// A question may carry 8 MB in all, and models shrink anything larger than this anyway
+const MAX_IMAGE_SIDE = 2000;
+const LARGE_IMAGE_BYTES = 1_000_000;
+
+/** Phone photos are several megabytes each; a smaller copy reads just as well. */
+async function shrink(file: File): Promise<File> {
+  if (file.size <= LARGE_IMAGE_BYTES) return file;
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  return blob && blob.size < file.size ? new File([blob], file.name, { type: 'image/jpeg' }) : file;
+}
+
 export async function readImage(file: File, name = file.name): Promise<LectureSource> {
   const text = `[Image file: ${name}]`;
+  const image = await shrink(file);
   return {
     id: crypto.randomUUID(),
     name,
     type: 'image',
     text,
-    base64Data: await readAsDataUrl(file),
-    mimeType: file.type,
+    base64Data: await readAsDataUrl(image),
+    mimeType: image.type,
     pageCount: 1,
     pages: [{ pageNumber: 1, text }],
   };
