@@ -20,20 +20,20 @@ describe("formatSources", () => {
   ];
 
   it("tags every page with its source id, name and page number", () => {
-    const formatted = formatSources(sources);
+    const formatted = formatSources(sources, "");
     expect(formatted).toContain("[SOURCE s1 | Lecture 1.pdf | PAGE 1]\nIntro");
     expect(formatted).toContain("[SOURCE s1 | Lecture 1.pdf | PAGE 2]\nDetails");
   });
 
-  it("stops once the character budget is spent", () => {
-    const formatted = formatSources(sources, 45);
-    expect(formatted).toContain("PAGE 1");
-    expect(formatted).not.toContain("PAGE 2");
-    expect(formatted.length).toBeLessThanOrEqual(45);
+  it("sends the page that answers the question when there isn't room for all of them", () => {
+    const formatted = formatSources(sources, "details", 45);
+    expect(formatted).toContain("PAGE 2]\nDetails");
+    expect(formatted).not.toContain("PAGE 1");
+    expect(formatted).toContain("Only the pages most relevant");
   });
 
   it("returns an empty string when there are no sources", () => {
-    expect(formatSources([])).toBe("");
+    expect(formatSources([], "")).toBe("");
   });
 });
 
