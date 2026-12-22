@@ -22,6 +22,8 @@ Models occasionally drift from the requested shape, for example by returning a s
 
 Cloud saves run one at a time, and a notebook counts as saved only once the database accepts it. Failed saves are retried with the newest version, and guest notebooks stay on the device until the account has them.
 
+Each browser tab writes only the notebooks it changed and tells the others, so two tabs can't overwrite each other's work. Two devices editing the same notebook at the same time is not handled: the later save wins.
+
 ## A demo that costs nothing to run
 
 The first-visit notebook ships with pre-generated answers and a closed set of linked concept pages, served from the client without calling any model.

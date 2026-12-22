@@ -163,3 +163,39 @@ test('an answer keeps coming while another notebook is open', async ({ page }) =
   await page.getByRole('button', { name: /How does TCP|New Session/ }).first().click();
   await expect(page.getByRole('heading', { name: ANSWER.title })).toBeVisible();
 });
+
+test('notebooks made in two browser tabs are both kept, and each tab sees the other', async ({ page, context }) => {
+  await page.route('**/api/study/explain', answerWith(ANSWER));
+  const other = await context.newPage();
+  await other.route('**/api/study/explain', answerWith(ANSWER));
+  await other.goto('/');
+  await other.getByRole('button', { name: 'New Notebook' }).click();
+
+  await ask(page, 'Alpha question');
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toBeVisible();
+  await ask(other, 'Beta question');
+  await expect(other.getByRole('heading', { name: ANSWER.title })).toBeVisible();
+
+  const sidebar = page.getByRole('complementary');
+  await expect(sidebar.getByText('Beta question')).toBeVisible();
+  await page.reload();
+  await expect(sidebar.getByText('Alpha question')).toBeVisible();
+  await expect(sidebar.getByText('Beta question')).toBeVisible();
+});
+
+test('a failed question can still be asked again after another one', async ({ page }) => {
+  await page.route('**/api/study/explain', (route) => route.fulfill({ status: 500, json: { error: 'Down.', code: 'provider_error' } }));
+  await ask(page, 'First question');
+  await expect(page.getByRole('alert')).toBeVisible();
+
+  await page.unroute('**/api/study/explain');
+  await page.route('**/api/study/explain', answerWith(ANSWER));
+  await ask(page, 'Second question');
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toHaveCount(1);
+  // The notebook takes its name from the question that worked
+  await expect(page.getByRole('complementary').getByText('Second question')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ask again' }).click();
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Ask again' })).toHaveCount(0);
+});

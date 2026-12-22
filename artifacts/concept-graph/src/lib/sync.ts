@@ -1,4 +1,5 @@
 import type { Chat } from './db';
+import type { NotebookChanges } from './shared-notebooks';
 
 export interface CloudStore {
   upsert(chats: Chat[]): Promise<void>;
@@ -57,6 +58,12 @@ export function createCloudSync(store: CloudStore, onStatus: (status: SyncStatus
   return {
     /** Notebooks just read from the cloud. */
     loaded: (chats: Chat[]) => chats.forEach((chat) => saved.set(chat.id, chat)),
+    /** Another tab has these; `chats` is everything as it now stands. */
+    savedElsewhere: ({ changed, removed }: NotebookChanges, chats: Chat[]) => {
+      changed.forEach((chat) => saved.set(chat.id, chat));
+      removed.forEach((id) => saved.delete(id));
+      if (latest) latest = chats;
+    },
     save: (chats: Chat[]) => {
       latest = chats;
       return flush();

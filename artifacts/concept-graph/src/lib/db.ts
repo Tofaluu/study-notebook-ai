@@ -1,4 +1,4 @@
-import { get, set } from 'idb-keyval';
+import { get, set, update } from 'idb-keyval';
 import type { LectureSource, StudyExplanation, TechnicalConceptExplanation, SelectedPassageExplanation, StudyModel, QuizQuestion } from '@workspace/api-client-react';
 
 export interface HistoryItem {
@@ -97,6 +97,7 @@ import { supabase } from './supabase';
 import { del } from 'idb-keyval';
 import { createDemoChat } from './demo';
 import { dropUnusedPdfs } from './pdf-files';
+import { applyChanges, createChangeTracker, takeIn, type NotebookChanges } from './shared-notebooks';
 import { createCloudSync, worthKeeping, type SyncStatus } from './sync';
 
 const toRow = (chat: Chat, userId: string) => ({
@@ -123,6 +124,30 @@ const cloud = createCloudSync(
   },
   (status) => window.dispatchEvent(new CustomEvent<SyncStatus>(SYNC_STATUS_EVENT, { detail: status })),
 );
+
+const tracker = createChangeTracker();
+let latest: Chat[] = [];
+
+interface TabMessage extends NotebookChanges {
+  userId: string | null;
+}
+const otherTabs = new BroadcastChannel('notebooks');
+
+/** Calls back with an update to apply whenever another tab saves something. */
+export function onOtherTabSaved(apply: (update: (state: AppState) => AppState) => void) {
+  const listen = async ({ data }: MessageEvent<TabMessage>) => {
+    if (data.userId !== ((await getSignedInUser())?.id ?? null)) return;
+    apply((state) => {
+      const next = takeIn(state, data);
+      const taken = tracker.take(next.chats);
+      latest = next.chats;
+      if (data.userId) cloud.savedElsewhere(taken, latest);
+      return next;
+    });
+  };
+  otherTabs.addEventListener('message', listen);
+  return () => otherTabs.removeEventListener('message', listen);
+}
 
 /** Sends anything still unsaved now instead of at the next retry. */
 export const saveNow = () => cloud.flush();
@@ -151,6 +176,8 @@ async function getSignedInUser() {
 
 export async function loadAppState(): Promise<AppState> {
   const state = await readAppState();
+  tracker.reset(state.chats);
+  latest = state.chats;
   if (!state.loadFailed) void dropUnusedPdfs(state.chats.flatMap((chat) => chat.sources)).catch(console.error);
   return state;
 }
@@ -206,23 +233,23 @@ async function readAppState(): Promise<AppState> {
 }
 
 export async function setAppState(state: AppState) {
+  // Worked out now, not when its turn comes: by then another tab's notebooks may have been taken in
+  const changes = tracker.take(state.chats);
+  latest = state.chats;
   saveQueue = saveQueue
     .catch(() => undefined)
     .then(async () => {
       await set(ACTIVE_CHAT_KEY, state.activeChatId);
-      
+      if (changes.changed.length === 0 && changes.removed.length === 0) return;
+
       const user = await getSignedInUser();
-
-      // GUEST MODE
-      if (!user) {
-        await set(CHATS_KEY, state.chats);
-        return;
-      }
-
-      // CLOUD MODE
-      void cloud.save(state.chats);
+      if (user) void cloud.save(latest);
+      else await update<Chat[]>(CHATS_KEY, (stored) => applyChanges(stored ?? [], changes));
+      otherTabs.postMessage({ ...changes, userId: user?.id ?? null } satisfies TabMessage);
+    })
+    .catch((error) => {
+      tracker.putBack(changes);
+      throw error;
     });
   return saveQueue;
 }
-
-
