@@ -51,6 +51,26 @@ describe("locateQuote", () => {
     expect(locateQuote(text, quote)).not.toBeNull();
   });
 
+  it.each([
+    ["It is unable to represent 0.1 exactly", "able to represent 0.1 exactly"],
+    ["It has 152 fraction bits", "52 fraction bits"],
+    ["A drop of -5 volts at the node", "5 volts at the node"],
+    ["The gap is 1.5 percent", "5 percent"],
+    ["The gap is about 0.15", "The gap is about 0.1"],
+    ["The result is reversible", "The result is reverse"],
+  ])("refuses a quote cut through a word, number or sign: %s", (text, quote) => {
+    expect(locateQuote(text, quote)).toBeNull();
+  });
+
+  it.each([
+    ["A drop of −5 volts at the node", "-5 volts at the node"],
+    ["Rounding is exact.3 The next", "Rounding is exact"],
+    ["浮点数不能精确表示十进制小数", "不能精确表示十进制"],
+    ["the digits 0.0001100110011 go on", "the digits 0.00011001…"],
+  ])("accepts a quote that starts and ends cleanly: %s", (text, quote) => {
+    expect(locateQuote(text, quote)).not.toBeNull();
+  });
+
   it("finds the right one when an altered lookalike comes first", () => {
     expect(locateQuote("so a + b is small, but a − b is small", "a - b is small")).toEqual({ start: 23, end: 37 });
   });

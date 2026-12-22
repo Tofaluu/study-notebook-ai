@@ -41,7 +41,7 @@ Tested on a real 244-page textbook with [40 questions](artifacts/concept-graph/e
 | The pages that answer the question reach the model, sending 38% of the book | 40% (first pages only) | **100%** |
 | The same, mid-chat, after an answer on another topic | 48% (whole chat as the search) | **98%** |
 | Quotes with one word changed are flagged | | **253 of 253**, with no real sentence rejected |
-| Code and maths with one operator or decimal point changed is flagged | Missed (only letters and digits were compared) | **1,302 of 1,305**, but 19 real lines are too short to confirm |
+| Code and maths with one operator or decimal point changed is flagged | Missed (only letters and digits were compared) | **1,303 of 1,305**, but 19 real lines are too short to confirm |
 
 The second row was a real bug: long answers drowned out the new question. [The full results](docs/evaluation.md) include smaller limits, where it misses more (83% when sending 13% of the book).
 
