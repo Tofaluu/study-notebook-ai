@@ -72,6 +72,17 @@ const altered = sample.flatMap(({ pageNumber, quote }, i) => {
   return [{ pageNumber, quote: words.with(at, word).join(" ") }];
 });
 
+/** Lines of code and maths, each with its first operator swapped or its decimal point taken out. */
+const OTHER: Record<string, string> = { "==": "!=", "!=": "==", "<=": ">=", ">=": "<=", "=": "<", "<": ">", ">": "<", "+": "=" };
+const lines = pages.flatMap(({ pageNumber, text }) => text.split("\n").map((line) => ({ pageNumber, quote: line.trim() })))
+  .filter(({ quote }) => quote.length > 15 && /[\p{L}\p{N}]\W*(?:[=!<>]=|[=<>+]|(?<=\d)\.(?=\d))\W*[\p{L}\p{N}]/u.test(quote));
+const resigned = lines.map(({ pageNumber, quote }) => ({
+  pageNumber,
+  quote: quote.replace(/(?<=[\p{L}\p{N}]\W*)(?:[=!<>]=|[=<>+]|(?<=\d)\.(?=\d))(?=\W*[\p{L}\p{N}])/u, (mark) => OTHER[mark] ?? ""),
+}));
+const resignedCaught = resigned.filter(({ quote, pageNumber }) => !check(quote, pageNumber)?.verified);
+const linesKept = lines.filter(({ quote, pageNumber }) => check(quote, pageNumber)?.verified);
+
 const real = sample.filter(({ quote, pageNumber }) => check(quote, pageNumber)?.verified);
 const moved = sample.filter(({ quote, pageNumber }) => {
   const result = check(quote, pageNumber === 30 ? 31 : 30);
@@ -83,3 +94,6 @@ console.log(`\nCitation check, ${sample.length} sentences`);
 console.log(`  real quotes accepted            ${percent(real.length, sample.length)} (${real.length}/${sample.length})`);
 console.log(`  wrong page number corrected     ${percent(moved.length, sample.length)} (${moved.length}/${sample.length})`);
 console.log(`  quotes with one word changed, flagged  ${percent(caught.length, altered.length)} (${caught.length}/${altered.length})`);
+console.log(`  lines of code or maths accepted        ${percent(linesKept.length, lines.length)} (${linesKept.length}/${lines.length})`);
+console.log(`  the same with one operator or decimal point changed, flagged  ${percent(resignedCaught.length, resigned.length)} (${resignedCaught.length}/${resigned.length})`);
+for (const { pageNumber, quote } of resigned.filter((line) => !resignedCaught.includes(line)).slice(0, 8)) console.log(`    missed on page ${pageNumber}: ${quote}`);
