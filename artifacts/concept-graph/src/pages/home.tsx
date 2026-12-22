@@ -16,6 +16,7 @@ import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceBannerDock } from '@/components/VoiceBanner';
 import { resolveVoiceAction } from '@/lib/voice-actions';
 import { toast } from '@/hooks/use-toast';
+import { Button } from '@/components/ui/button';
 import { SourcePageProvider } from '@/components/SourcePagePanel';
 
 // Neither is needed to read an answer, so they load when first opened
@@ -55,6 +56,15 @@ export default function Home() {
 
   if (!state || !fontsReady) {
     return <div className="h-[100dvh] w-full flex items-center justify-center bg-background"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  }
+
+  if (state.loadFailed) {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+        <p role="alert" className="text-foreground">Your notebooks didn’t load. They’re still saved.</p>
+        <Button onClick={() => window.location.reload()}>Try again</Button>
+      </div>
+    );
   }
 
   const handleCreateChat = () => {
