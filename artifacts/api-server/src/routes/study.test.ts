@@ -377,6 +377,12 @@ describe("POST /api/study/voice/action", () => {
     expect(schema.required).toEqual(expect.arrayContaining(Object.keys(schema.properties)));
   });
 
+  it("treats an action it doesn't know as dictation", async () => {
+    mockProvider({ choices: [{ message: { content: JSON.stringify({ action: "delete_everything", term: { a: 1 } }) } }] });
+    const response = await post("/study/voice/action", { transcript: "what is a stack", model: "gpt-6-luna" }, { "x-openai-api-key": "sk-test" });
+    expect(await response.json()).toEqual({ action: "dictate", text: "what is a stack" });
+  });
+
   it("falls back to asking the question when the provider call fails", async () => {
     mockProvider({ error: "bad" }, 400);
     const response = await post(

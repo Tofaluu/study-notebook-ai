@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-zod";
 import { readPartialString, readQuiz, type StudyStreamEvent } from "@workspace/study-core";
 import { DEFAULT_MODEL, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
-import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation } from "../llm/normalize";
+import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation, readVoiceAction } from "../llm/normalize";
 import { buildConceptPrompt, buildConceptQuizPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
 import { conceptQuizSchema, selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
 import { withGroundedCitations } from "../llm/citations";
@@ -326,7 +326,7 @@ router.post("/study/voice/action", async (req, res) => {
     });
 
     await access.consumeQuota(usage);
-    res.json(raw);
+    res.json(readVoiceAction(raw, transcript));
   } catch (error) {
     req.log.warn({ err: error }, "Voice action classification failed; falling back to dictation");
     res.json({ action: "dictate", text: transcript });

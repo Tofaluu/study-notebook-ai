@@ -130,3 +130,13 @@ export function describeFailure(error: unknown): { status: number; code: Failure
 }
 
 export const getErrorMessage = (error: unknown) => describeFailure(error).error;
+
+const VOICE_ACTIONS = ["new_concept_tab", "rename_notebook", "dictate"];
+
+/** Keeps a voice action's known fields; anything that isn't one of the actions is taken as dictation. */
+export function readVoiceAction(raw: unknown, transcript: string) {
+  const { action, ...fields } = (raw ?? {}) as Record<string, unknown>;
+  if (typeof action !== "string" || !VOICE_ACTIONS.includes(action)) return { action: "dictate", text: transcript };
+  const read = (name: string) => (typeof fields[name] === "string" ? fields[name] : "");
+  return { action, term: read("term"), title: read("title"), text: read("text") };
+}
