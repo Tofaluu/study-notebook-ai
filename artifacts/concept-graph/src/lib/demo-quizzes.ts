@@ -15,7 +15,7 @@ const IMPLICIT = 'giving a 53-bit significand once the implicit leading 1 is cou
 const EXPANSION = 'Many decimal fractions such as 0.1 have infinite binary expansions';
 const NEAREST = 'Every real number x in range is rounded to the nearest double';
 const EPSILON = 'is the gap between 1 and the next larger double.';
-const ROUNDOFF = 'The unit roundoff u = ε_mach / 2 bounds the relative error of a single rounding.';
+const ROUNDOFF = 'The unit roundoff u = εmach / 2 bounds the relative error of a single rounding.';
 const CANCEL = 'Subtracting nearly equal numbers cancels their leading digits and leaves mostly rounding error.';
 
 const QUIZZES: Record<string, QuizQuestion[]> = {

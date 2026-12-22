@@ -54,6 +54,12 @@ test('a citation opens its lecture page with the quote highlighted', async ({ pa
   const panel = page.getByRole('dialog', { name: 'Floating-Point Lecture.pdf, page 3' });
   await expect(panel.locator('mark')).toContainText('is the gap between 1 and the next larger double');
 
+  // The quote is marked on the printed page too, on the line it is really on
+  const mark = panel.getByTestId('quote-mark').first();
+  await expect(mark).toBeVisible();
+  const [page3, line] = [await panel.locator('canvas').boundingBox(), await mark.boundingBox()];
+  expect((line!.y - page3!.y) / page3!.height).toBeCloseTo(0.16, 1);
+
   await panel.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByText('Page 4 of 4')).toBeVisible();
 

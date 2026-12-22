@@ -17,19 +17,19 @@ const DEMO_SOURCE_NAME = 'Floating-Point Lecture.pdf';
 const DEMO_PAGES = [
   {
     pageNumber: 1,
-    text: String.raw`Representing Real Numbers. A normalized floating-point number has the form x = ±(1.d1 d2 ... dt)_2 × 2^e. IEEE 754 double precision stores 1 sign bit, 11 exponent bits and 52 fraction bits, giving a 53-bit significand once the implicit leading 1 is counted.`,
+    text: String.raw`Representing Real Numbers. A normalized floating-point number has the form x = ±(1.d₁ d₂ … dₜ)₂ × 2ᵉ. IEEE 754 double precision stores 1 sign bit, 11 exponent bits and 52 fraction bits, giving a 53-bit significand once the implicit leading 1 is counted.`,
   },
   {
     pageNumber: 2,
-    text: String.raw`Rounding. Every real number x in range is rounded to the nearest double: fl(x) = x(1 + δ) with |δ| ≤ u. Many decimal fractions such as 0.1 have infinite binary expansions, 0.1 = 0.000110011001100..._2, and must be rounded when stored.`,
+    text: String.raw`Rounding. Every real number x in range is rounded to the nearest double: fl(x) = x(1 + δ) with |δ| ≤ u. Many decimal fractions such as 0.1 have infinite binary expansions, 0.1 = 0.000110011001100…₂, and must be rounded when stored.`,
   },
   {
     pageNumber: 3,
-    text: String.raw`Machine Epsilon. ε_mach = 2^-52 ≈ 2.22 × 10^-16 is the gap between 1 and the next larger double. The unit roundoff u = ε_mach / 2 bounds the relative error of a single rounding.`,
+    text: String.raw`Machine Epsilon. εmach = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶ is the gap between 1 and the next larger double. The unit roundoff u = εmach / 2 bounds the relative error of a single rounding.`,
   },
   {
     pageNumber: 4,
-    text: String.raw`Cancellation. Subtracting nearly equal numbers cancels their leading digits and leaves mostly rounding error. Example: (1 + 10^-15) − 1 evaluates to 1.1102230246251565 × 10^-15, a relative error of about 11%. Never test floats with ==; use |a − b| ≤ tol · max(|a|, |b|).`,
+    text: String.raw`Cancellation. Subtracting nearly equal numbers cancels their leading digits and leaves mostly rounding error. Example: (1 + 10⁻¹⁵) − 1 evaluates to 1.1102230246251565 × 10⁻¹⁵, a relative error of about 11%. Never test floats with ==; use |a − b| ≤ tol · max(|a|, |b|).`,
   },
 ];
 
@@ -137,8 +137,8 @@ Rounding a real number to a double introduces a relative error of at most $\vare
     },
   ],
   sourceRefs: [
-    cite(2, '0.1 = 0.000110011001100..._2, and must be rounded when stored.'),
-    cite(3, 'ε_mach = 2^-52 ≈ 2.22 × 10^-16 is the gap between 1 and the next larger double.'),
+    cite(2, '0.1 = 0.000110011001100…₂, and must be rounded when stored.'),
+    cite(3, 'εmach = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶ is the gap between 1 and the next larger double.'),
     cite(4, 'Never test floats with ==; use |a − b| ≤ tol · max(|a|, |b|).'),
   ],
 };
@@ -267,7 +267,7 @@ $$
 
 because $2^{-53}$ is too small to change the last bit of the significand.`,
     prerequisiteTerms: ['significand', 'relative error', 'IEEE 754'],
-    sourceRefs: [cite(3, 'ε_mach = 2^-52 ≈ 2.22 × 10^-16 is the gap between 1 and the next larger double.')],
+    sourceRefs: [cite(3, 'εmach = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶ is the gap between 1 and the next larger double.')],
   },
   'relative error': {
     title: 'Relative Error',
@@ -291,7 +291,7 @@ Floating-point spacing grows with magnitude, so rounding error is roughly consta
 
 Catastrophic cancellation can turn a $10^{-16}$ relative error into one of $11\%$, which is why the lecture's $(1 + 10^{-15}) - 1$ example is so striking.`,
     prerequisiteTerms: ['machine epsilon', 'catastrophic cancellation'],
-    sourceRefs: [cite(3, 'The unit roundoff u = ε_mach / 2 bounds the relative error of a single rounding.')],
+    sourceRefs: [cite(3, 'The unit roundoff u = εmach / 2 bounds the relative error of a single rounding.')],
   },
   'catastrophic cancellation': {
     title: 'Catastrophic Cancellation',

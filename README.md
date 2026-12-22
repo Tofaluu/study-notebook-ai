@@ -27,7 +27,7 @@
 - **Check yourself.** Every concept page ends with three questions. Each answer explains why and links to the lecture page behind it, and the result goes on the map.
 - **Highlight-to-ask follow-ups.** Select any text in an answer (math included; KaTeX is converted back to readable text), choose **Ask about this**, and ask a question scoped to that passage. Each follow-up opens in its own tab, nested under the concept page it came from.
 - **Compiled Notebook Reader & LaTeX PDF export.** Click **Read Notebook** to assemble your entire session—chat chapters, inline follow-up notes, concept deep-dives, a consolidated glossary, and cited lecture excerpts—into one continuous study guide with a Notion-style floating Table of Contents, `.md` export, and a Computer Modern LaTeX-style course notes PDF export.
-- **Grounded in your lectures.** PDFs and pasted images are parsed page by page in the browser, and every quote from a PDF is checked against its page before you see it. Click a citation to read that page with the quote highlighted.
+- **Grounded in your lectures.** PDFs and pasted images are parsed page by page in the browser, and every quote from a PDF is checked against its page before you see it. Click a citation to see that page of the PDF, figures and all, with the quote highlighted. The PDF itself never leaves your device.
 - **Three providers, one contract.** Choose models from OpenAI, Anthropic, or Google Gemini. All three return the same validated JSON shape.
 - **Bring your own key.** API keys stay in your browser and are forwarded per request; the server never stores them.
 - **Notebooks that sync.** Use it as a guest (stored locally in IndexedDB), or sign in to sync notebooks across devices with Supabase.

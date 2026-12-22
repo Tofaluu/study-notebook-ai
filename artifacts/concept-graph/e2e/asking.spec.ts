@@ -141,4 +141,10 @@ test('an uploaded PDF is read in the browser and its page opens from a citation'
   await ask(page, 'What does a SYN carry?');
   await page.getByRole('button', { name: /Transport\.pdf.*p\. 1/ }).click();
   await expect(page.getByRole('dialog', { name: 'Transport.pdf, page 1' }).locator('mark')).toHaveText(line);
+  await expect(page.getByTestId('quote-mark')).toBeVisible();
+
+  // The PDF is kept on this device, so its page still opens after a reload
+  await page.reload();
+  await page.getByRole('button', { name: /Transport\.pdf.*p\. 1/ }).click();
+  await expect(page.getByTestId('quote-mark')).toBeVisible();
 });
