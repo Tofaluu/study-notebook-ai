@@ -1,6 +1,7 @@
 import type { Request } from "express";
+import { MAX_SOURCE_CHARS } from "@workspace/study-core";
 import type { TokenUsage } from "../../llm/types";
-import { type ProviderId, FREE_QUERY_LIMIT, PRO_BUDGET_LIMIT_MICROS, FREE_ELIGIBLE_MODELS, isFreeEligibleModel, type SubscriptionPlan, getServerApiKey, getServerKeysConfigured, isStripeConfigured } from "./plans";
+import { type ProviderId, calculateTokenCostMicros, FREE_QUERY_LIMIT, PRO_BUDGET_LIMIT_MICROS, FREE_ELIGIBLE_MODELS, isFreeEligibleModel, type SubscriptionPlan, getServerApiKey, getServerKeysConfigured, isStripeConfigured } from "./plans";
 import { resolveAuthenticatedUser } from "./auth";
 import { type UserSubscription, getSubscription, incrementQuotaUsage, computeUsagePercent } from "./subscriptions";
 
@@ -91,6 +92,35 @@ export type ExecutionAccessResult =
       subscription?: UserSubscription;
     };
 
+interface Held {
+  questions: number;
+  micros: number;
+}
+
+/**
+ * Questions being answered right now. They count as used, so asking several at once can't go past the limit. Kept in
+ * memory, so it holds for one server; running several would need this in the database.
+ */
+const answering = new Map<string, Held>();
+
+function holdQuestion(userId: string, micros: number): () => void {
+  const add = (questions: number, cost: number) => {
+    const held = answering.get(userId) ?? { questions: 0, micros: 0 };
+    const next = { questions: held.questions + questions, micros: held.micros + cost };
+    if (next.questions > 0) answering.set(userId, next);
+    else answering.delete(userId);
+  };
+  add(1, micros);
+  let isHeld = true;
+  return () => {
+    if (isHeld) add(-1, -micros);
+    isHeld = false;
+  };
+}
+
+/** A question with as many pages as are ever sent, and a long answer. */
+const FULL_QUESTION: TokenUsage = { inputTokens: MAX_SOURCE_CHARS / 4, outputTokens: 2000 };
+
 /**
  * Resolves whether a study explanation request can proceed:
  * 1. If the user supplied a BYOK header (`x-gemini-api-key`, `x-openai-api-key`, `x-anthropic-api-key`),
@@ -98,21 +128,6 @@ export type ExecutionAccessResult =
  * 2. Otherwise, if the user is signed in, check their subscription plan (`free` vs `pro`),
  *    model eligibility, remaining quota, and server-side API key availability.
  */
-/** Free questions being answered right now. They count as used, so asking several at once can't go past the limit. */
-const answering = new Map<string, number>();
-
-function holdQuestion(userId: string): () => void {
-  answering.set(userId, (answering.get(userId) ?? 0) + 1);
-  let held = true;
-  return () => {
-    if (!held) return;
-    held = false;
-    const left = answering.get(userId)! - 1;
-    if (left > 0) answering.set(userId, left);
-    else answering.delete(userId);
-  };
-}
-
 export async function resolveExecutionAccess(params: {
   req: Request;
   model: string;
@@ -155,10 +170,11 @@ export async function resolveExecutionAccess(params: {
   // 4. Check remaining quota on the user's current plan:
   //    - Free tier: 15 free questions cap (queriesUsed >= queriesLimit)
   //    - Pro tier: $10.00 total monthly API budget across all 3 providers (budgetUsedMicros >= budgetLimitMicros)
+  const held = answering.get(user.id) ?? { questions: 0, micros: 0 };
   const isQuotaExceeded =
     subscription.plan === "pro"
-      ? subscription.budgetUsedMicros >= subscription.budgetLimitMicros
-      : subscription.queriesUsed + (answering.get(user.id) ?? 0) >= subscription.queriesLimit;
+      ? subscription.budgetUsedMicros + held.micros >= subscription.budgetLimitMicros
+      : subscription.queriesUsed + held.questions >= subscription.queriesLimit;
 
   if (isQuotaExceeded) {
     return {
@@ -183,6 +199,6 @@ export async function resolveExecutionAccess(params: {
     consumeQuota: async (usage?: TokenUsage) => {
       await incrementQuotaUsage(user.id, model, usage);
     },
-    release: params.hold ? holdQuestion(user.id) : () => {},
+    release: params.hold ? holdQuestion(user.id, calculateTokenCostMicros(model, FULL_QUESTION)) : () => {},
   };
 }
