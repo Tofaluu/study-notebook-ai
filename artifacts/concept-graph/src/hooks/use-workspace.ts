@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { loadAppState, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, HistoryItem, type NotebookAccentDot } from '@/lib/db';
+import { loadAppState, onOtherTabSaved, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, HistoryItem, type NotebookAccentDot } from '@/lib/db';
 import { LectureSource } from '@workspace/api-client-react';
 import { createDemoChat } from '@/lib/demo';
 
@@ -8,6 +8,7 @@ export function useWorkspace() {
 
   useEffect(() => {
     loadAppState().then(setState);
+    return onOtherTabSaved((update) => setState((prev) => prev && update(prev)));
   }, []);
 
   const updateState = useCallback((updater: (prev: AppState) => AppState) => {
