@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FileText, MessageSquareText, MessageCircle, X, PanelLeft, ChevronRight, ChevronDown, BookOpen } from 'lucide-react';
+import { FileText, MessageSquareText, MessageCircle, X, PanelLeft, ChevronRight, ChevronDown, BookOpen, Waypoints } from 'lucide-react';
 import { WorkspaceTab } from '@/lib/db';
+
+/** What fills the workspace: the open pages, the whole notebook as one document, or its concepts as a map */
+export type WorkspaceView = 'pages' | 'reader' | 'map';
 
 interface WorkspaceTabsProps {
   onToggleSidebar?: () => void;
@@ -10,11 +13,11 @@ interface WorkspaceTabsProps {
   onClose: (id: string) => void;
   onReorderTabs?: (newTabs: WorkspaceTab[]) => void;
   onUpdateTab?: (tabId: string, updates: Partial<WorkspaceTab>) => void;
-  isReaderMode?: boolean;
-  onToggleReaderMode?: () => void;
+  view: WorkspaceView;
+  onChangeView: (view: WorkspaceView) => void;
 }
 
-export function WorkspaceTabs({ tabs, activeTabId, onSwitch, onClose, onReorderTabs, onUpdateTab, onToggleSidebar, isReaderMode, onToggleReaderMode }: WorkspaceTabsProps) {
+export function WorkspaceTabs({ tabs, activeTabId, onSwitch, onClose, onReorderTabs, onUpdateTab, onToggleSidebar, view, onChangeView }: WorkspaceTabsProps) {
   // Keep the active tab visible when the strip scrolls (narrow screens, many tabs)
   useEffect(() => {
     document.getElementById(`tab-${activeTabId}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -172,7 +175,7 @@ export function WorkspaceTabs({ tabs, activeTabId, onSwitch, onClose, onReorderT
           const hasChildren = tabs.some(t => t.parentId === tab.id);
           const isCollapsed = collapsedParents.has(tab.id);
           const isChild = !!tab.parentId;
-          const isActive = !isReaderMode && tab.id === activeTabId;
+          const isActive = view === 'pages' && tab.id === activeTabId;
           const displayTitle = tab.customName || tab.title;
           const isChatTab = tab.type === 'chat';
           const Icon = isChatTab ? MessageCircle : tab.type === 'concept' ? FileText : MessageSquareText;
@@ -294,22 +297,30 @@ export function WorkspaceTabs({ tabs, activeTabId, onSwitch, onClose, onReorderT
           );
         })}
       </div>
-      {onToggleReaderMode && (
-        <button
-          type="button"
-          onClick={onToggleReaderMode}
-          aria-pressed={isReaderMode}
-          title={isReaderMode ? 'Exit Notebook Reader view' : 'Combine chat and tabs into a readable notebook'}
-          className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs font-medium shadow-sm transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.97] ${
-            isReaderMode
-              ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5'
-          }`}
-        >
-          <BookOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span className="max-sm:hidden">Read Notebook</span>
-        </button>
-      )}
+      {([
+        ['map', 'Concept map', Waypoints, 'See how the ideas in this notebook connect'],
+        ['reader', 'Read Notebook', BookOpen, 'Combine chat and tabs into a readable notebook'],
+      ] as const).map(([target, label, Icon, hint]) => {
+        const isOn = view === target;
+        return (
+          <button
+            key={target}
+            type="button"
+            onClick={() => onChangeView(isOn ? 'pages' : target)}
+            aria-pressed={isOn}
+            aria-label={label}
+            title={isOn ? 'Back to your pages' : hint}
+            className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs font-medium shadow-sm transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.97] ${
+              isOn
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="max-sm:hidden">{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
