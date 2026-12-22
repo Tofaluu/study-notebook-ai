@@ -24,8 +24,10 @@ export interface MapNode {
   check?: CheckResult;
   /** The page to go to, when there is one already */
   pageId?: string;
-  /** How many other concepts build on this one */
+  /** How many other concepts build on this one, by the arrows on the map */
   supports: number;
+  /** The concepts this one builds on, by the same arrows */
+  needs: string[];
 }
 
 export interface MapEdge {
@@ -70,6 +72,7 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
       check: page.check,
       pageId: opened ? page.id : undefined,
       supports: 0,
+      needs: [],
     });
   }
 
@@ -82,7 +85,7 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
       const id = `concept:${conceptKey(link.term)}`;
       const node = nodes.get(id);
       if (!node) {
-        nodes.set(id, { id, kind: "concept", label: link.term, definition: link.definition, opened: false, supports: 0 });
+        nodes.set(id, { id, kind: "concept", label: link.term, definition: link.definition, opened: false, supports: 0, needs: [] });
       } else if (link.definition) {
         // A definition written for the purpose beats a sentence lifted from the page
         node.definition = link.definition;
@@ -99,10 +102,12 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
     if (parent) connect(nodeIdOf(parent), id);
   }
 
-  for (const { from, to } of edges.values()) {
-    if (nodes.get(from)!.kind === "concept") nodes.get(to)!.supports += 1;
+  const map = { nodes: [...nodes.values()], edges: [...edges.values()] };
+  for (const { from, to } of withoutShortcuts(learningOrder(map).forward)) {
+    nodes.get(from)!.needs.push(to);
+    nodes.get(to)!.supports += 1;
   }
-  return { nodes: [...nodes.values()], edges: [...edges.values()] };
+  return map;
 }
 
 /** The concepts a page uses. */
@@ -111,15 +116,33 @@ export function conceptsOn(map: ConceptMap, pageId: string): MapNode[] {
   return map.nodes.filter((node) => node.kind === "concept" && used.has(node.id));
 }
 
+export interface Suggestion {
+  node: MapNode;
+  /** The concept that was checked and not known, when this is something it builds on */
+  missed?: MapNode;
+}
+
 /**
  * What to do next: go over a concept that was checked and not known, then open a new one, then check one already read.
- * Within each, the concept most others build on comes first, since it makes the rest easier.
+ * Within each, the concept most others build on comes first, since it makes the rest easier. When a missed concept
+ * builds on something that is itself missed or unread, that comes first: it may be why.
  */
-export function suggestNext(from: MapNode[]): MapNode | undefined {
+export function suggestNext(map: ConceptMap, among = map.nodes): Suggestion | undefined {
   const turn = (node: MapNode) => (node.check === "review" ? 0 : !node.opened ? 1 : 2);
-  return from
-    .filter((node) => node.kind === "concept" && node.check !== "known")
-    .sort((a, b) => turn(a) - turn(b) || b.supports - a.supports)[0];
+  const inTurn = (nodes: MapNode[]) =>
+    nodes
+      .filter((node) => node.kind === "concept" && node.check !== "known")
+      .sort((a, b) => turn(a) - turn(b) || b.supports - a.supports);
+
+  const [first] = inTurn(among);
+  if (!first) return undefined;
+  let node = first;
+  if (first.check === "review") {
+    const byId = new Map(map.nodes.map((each) => [each.id, each]));
+    const gapUnder = (above: MapNode) => inTurn(above.needs.map((id) => byId.get(id)!)).find((need) => turn(need) < 2);
+    for (let below = gapUnder(node); below; below = below.check === "review" ? gapUnder(below) : undefined) node = below;
+  }
+  return node === first ? { node } : { node, missed: first };
 }
 
 export interface Box {
