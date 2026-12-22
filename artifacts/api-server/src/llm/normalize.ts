@@ -26,6 +26,19 @@ export function stripAdditionalProperties(schema: unknown): unknown {
   );
 }
 
+/** Keeps the terms that can be linked. A missing definition or snippet only costs a tooltip; one bad term must not cost the answer. */
+function readTerms(value: unknown): Array<{ term: string; contextSnippet: string; plainDefinition: string }> {
+  const text = (part: unknown) => (typeof part === "string" ? part : "");
+  return (Array.isArray(value) ? value : [])
+    .map((entry) => (isObject(entry) ? entry : { term: entry }))
+    .map(({ term, contextSnippet, plainDefinition }: JsonObject) => ({
+      term: text(term).trim(),
+      contextSnippet: text(contextSnippet),
+      plainDefinition: text(plainDefinition),
+    }))
+    .filter(({ term }) => term);
+}
+
 /**
  * Repairs the most common ways models drift from the requested shape (missing arrays, wrong types, or values nested
  * inside an echo of the JSON schema) so the strict Zod parse that follows succeeds. A reply with no answer in it can't
@@ -38,14 +51,13 @@ export function normalizeExplanation(raw: unknown): unknown {
   if (typeof reply.answerMarkdown !== "string" || !reply.answerMarkdown.trim()) {
     throw new SyntaxError("The reply has no answer in it");
   }
-  const listOf = (key: string) => (Array.isArray(reply[key]) ? reply[key] : []);
   return {
     ...reply,
     title: typeof reply.title === "string" ? reply.title : "Study Explanation",
     answerMarkdown: repairEscapedNewlines(reply.answerMarkdown),
-    terms: listOf("terms"),
-    sourceRefs: listOf("sourceRefs"),
-    prerequisiteTerms: listOf("prerequisiteTerms"),
+    terms: readTerms(reply.terms),
+    sourceRefs: Array.isArray(reply.sourceRefs) ? reply.sourceRefs : [],
+    prerequisiteTerms: readTerms(reply.prerequisiteTerms).map(({ term }) => term),
   };
 }
 
