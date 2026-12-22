@@ -60,6 +60,39 @@ describe("POST /api/study/explain", () => {
     expect(body.answerMarkdown).toContain("Anthropic API key is not configured");
   });
 
+  it("checks citations against the lecture and ignores malformed ones", async () => {
+    const excerpt = "A stack is last in, first out.";
+    mockProvider({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              title: "Stacks",
+              answerMarkdown: "A stack is LIFO.",
+              terms: [],
+              sourceRefs: [
+                { sourceId: "lec", sourceName: "Lecture.pdf", pageNumber: 7, excerpt },
+                { sourceId: "ghost", sourceName: "Ghost.pdf", pageNumber: 1, excerpt },
+                { sourceId: "lec" },
+              ],
+            }),
+          },
+        },
+      ],
+    });
+    const response = await post(
+      "/study/explain",
+      {
+        prompt: "What is a stack?",
+        model: "gpt-6-luna",
+        sources: [{ id: "lec", name: "Lecture.pdf", text: "", pageCount: 2, pages: [{ pageNumber: 1, text: "Intro" }, { pageNumber: 2, text: excerpt }] }],
+      },
+      { "x-openai-api-key": "test-key" },
+    );
+    const body = (await response.json()) as { sourceRefs: unknown[] };
+    expect(body.sourceRefs).toEqual([{ sourceId: "lec", sourceName: "Lecture.pdf", pageNumber: 2, excerpt, verified: true }]);
+  });
+
   it("returns a validated explanation from the provider", async () => {
     const providerFetch = mockProvider({
       choices: [

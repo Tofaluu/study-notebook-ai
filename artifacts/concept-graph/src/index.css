@@ -160,6 +160,12 @@
   }
 }
 
+@media (min-width: 1100px) {
+  :root[data-source-page='open'] main {
+    margin-right: 27.5rem;
+  }
+}
+
 /* New writing appears line by line: a soft edge about four lines deep travels down the element and uncovers the
    text as it passes. The text itself is never split up, so term links, maths and selection work throughout.
    Reveal.tsx sets the duration from the element's height. */

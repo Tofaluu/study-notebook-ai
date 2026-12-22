@@ -1,21 +1,44 @@
 import type { PageReference } from '@workspace/api-client-react';
+import { ArrowUpRight, Check } from 'lucide-react';
+import { useSourcePage } from './SourcePagePanel';
 
-// The lecture pages an answer drew from, as a plain list under the answer.
+/** The lecture pages an answer drew from. Each one opens its page with the quote marked. */
 export function SourcesCited({ refs }: { refs?: PageReference[] }) {
+  const { canOpen, openPage } = useSourcePage();
   if (!refs || refs.length === 0) return null;
   return (
     <section className="mt-10 border-t border-border/60 pt-6">
       <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Sources cited</h3>
-      <ul className="divide-y divide-border/60">
+      <ul className="-mx-3 space-y-0.5">
         {refs.map((ref, i) => (
-          <li key={i} className="py-3 text-sm">
-            <p className="font-semibold text-foreground">
-              <span className="line-clamp-1" title={ref.sourceName}>
-                {ref.sourceName}
-                <span className="ml-2 font-normal text-muted-foreground">p. {ref.pageNumber}</span>
+          <li key={i}>
+            <button
+              type="button"
+              disabled={!canOpen(ref)}
+              onClick={() => openPage(ref)}
+              className="group/cite w-full rounded-lg px-3 py-3 text-left text-sm transition-colors enabled:hover:bg-foreground/5 disabled:cursor-default"
+            >
+              <span className="flex items-center gap-2 font-semibold text-foreground">
+                <span className="min-w-0 truncate" title={ref.sourceName}>{ref.sourceName}</span>
+                <span className="shrink-0 font-normal text-muted-foreground">p. {ref.pageNumber}</span>
+                {ref.verified && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-foreground" title="This quote was found on the page">
+                    <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" /> Quote checked
+                  </span>
+                )}
+                {ref.verified === false && (
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground" title="These exact words are not on the page">
+                    Not an exact quote
+                  </span>
+                )}
+                {canOpen(ref) && (
+                  <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-hover/cite:-translate-y-0.5 group-hover/cite:translate-x-0.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
               </span>
-            </p>
-            <p className="mt-1 line-clamp-2 font-serif italic leading-relaxed text-muted-foreground">“{ref.excerpt}”</p>
+              <span className="mt-1 line-clamp-2 font-serif italic leading-relaxed text-muted-foreground">
+                {ref.verified === false ? ref.excerpt : `“${ref.excerpt}”`}
+              </span>
+            </button>
           </li>
         ))}
       </ul>

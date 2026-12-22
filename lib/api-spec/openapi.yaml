@@ -172,6 +172,9 @@ components:
           type: integer
         excerpt:
           type: string
+        verified:
+          type: boolean
+          description: Set by the server. True when the excerpt was found on the cited page.
       required: [sourceId, sourceName, pageNumber, excerpt]
     ExplainableTerm:
       type: object

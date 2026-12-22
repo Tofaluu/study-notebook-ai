@@ -45,3 +45,19 @@ test('the demo can be reopened from an empty notebook', async ({ page }) => {
   await expect(page.getByTestId('demo-banner').filter({ visible: true })).toBeVisible();
   await expect(page.getByTitle('Demo: Floating-Point Arithmetic')).toHaveCount(2);
 });
+
+test('a citation opens its lecture page with the quote highlighted', async ({ page }) => {
+  await page.goto('/');
+  const citation = page.getByRole('button', { name: /p\. 3.*Quote checked/ });
+  await citation.click();
+
+  const panel = page.getByRole('dialog', { name: 'Floating-Point Lecture.pdf, page 3' });
+  await expect(panel.locator('mark')).toContainText('is the gap between 1 and the next larger double');
+
+  await panel.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.getByText('Page 4 of 4')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(citation).toBeFocused();
+});

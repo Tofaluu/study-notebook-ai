@@ -17,6 +17,7 @@ import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceBannerDock } from '@/components/VoiceBanner';
 import { resolveVoiceAction } from '@/lib/voice-actions';
 import { toast } from '@/hooks/use-toast';
+import { SourcePageProvider } from '@/components/SourcePagePanel';
 
 const MODEL_STORAGE_KEY = 'study-notebook-model-v1';
 
@@ -272,6 +273,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
 
   return (
     <VoiceProvider onTranscript={handleVoiceTranscript} onListenStart={rememberHighlight} model={selectedModel}>
+    <SourcePageProvider key={activeChat?.id} sources={activeChat?.sources ?? []}>
     <div className="flex h-[100dvh] bg-background w-full overflow-hidden font-sans relative">
       <Sidebar
         isOpen={isSidebarOpen}
@@ -374,6 +376,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
       </main>
       <SettingsModal />
     </div>
+    </SourcePageProvider>
     </VoiceProvider>
   );
 }
