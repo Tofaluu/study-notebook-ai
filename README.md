@@ -34,30 +34,15 @@ Also: OpenAI, Anthropic or Gemini models, with your own key if you like (kept in
 
 ## Does the grounding work?
 
-`pnpm run eval` measures the two parts that decide what the model sees and what you are told about its quotes, using a real 244-page textbook ([*Think Python*](https://greenteapress.com/wp/think-python-2e/), 470,000 characters). The [40 questions](artifacts/concept-graph/eval/questions.json) were written from the table of contents and committed before the first run.
+Tested on a real 244-page textbook with [40 questions](artifacts/concept-graph/eval/questions.json) committed before the first run:
 
-| Every page of the section that answers the question was sent | First pages only | Ranked pages |
+| | Before | Now |
 |---|---|---|
-| 180,000 characters, the app's limit (38% of the book) | 40% | **100%** |
-| 60,000 characters (13%) | 0% | 83% |
-| 20,000 characters (4%) | 0% | 68% |
+| The pages that answer the question reach the model | 40% (first pages only) | **100%** |
+| The same, mid-chat, after an answer on another topic | 48% (whole chat as the search) | **98%** |
+| Quotes with one word changed are flagged | | **253 of 253**, with no real quote rejected |
 
-Most misses at 60,000 characters still send part of the section. The one complete miss shows where word matching gives out: "make the plus sign work on my own objects" never finds the pages on *operator overloading*.
-
-Real questions come mid-chat, so each one was also asked right after an answer about a different section:
-
-| At the app's limit | Whole chat as the search | Question first, earlier questions weighed less |
-|---|---|---|
-| A question on a new topic | 48% | **98%** |
-| "Can you give me an example?" | – | **95%** (40% without the earlier question) |
-
-The first column is how the app used to work. Long answers drowned out the new question, and measuring it is what fixed it.
-
-| Citation check, 256 sentences from the book | |
-|---|---|
-| Real quotes accepted | 256 of 256 |
-| Wrong page number corrected | 256 of 256 |
-| Quotes with one word changed, flagged | 253 of 253 |
+The second row was a real bug: long answers drowned out the new question. [The full results](docs/evaluation.md) include smaller limits, where it misses more.
 
 This does not measure how good the written explanations are. That needs paid model calls and people to judge them, and hasn't been done.
 
@@ -92,7 +77,7 @@ flowchart LR
 - **The page is the unit of citation.** Text is extracted per page in the browser and sent as `[SOURCE id | name | PAGE n]` blocks within a 180k-character budget, and every citation in the reply is checked against that text: sources and pages that don't exist are dropped, a real quote filed under the wrong page is moved to the right one, and a quote found nowhere is labelled as inexact.
 - **Streaming structured output.** Each provider streams JSON in its own event format. The adapters reduce all three to one growing string, the server reads the unfinished `answerMarkdown` field out of it and forwards the text as NDJSON, and the finished object is still repaired, checked and validated before it is saved. Stopping an answer cancels the provider request too.
 - **A map you can read.** Models happily say that two ideas each depend on the other, so the prerequisite links contain loops and no strict order exists. [`concept-map.ts`](lib/study-core/src/concept-map.ts) ranks concepts by how much others lean on them, sets aside links that point backwards, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
-- **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured above](#does-the-grounding-work)).
+- **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured here](docs/evaluation.md)).
 
 More in [docs/design-decisions.md](docs/design-decisions.md): one OpenAPI spec for both sides, an adapter per AI provider, repairing model replies, errors that are never saved as answers, and saves that can't be lost.
 
@@ -149,7 +134,7 @@ pnpm run test          # Vitest: citations, streaming, concept map, page ranking
 pnpm run test:e2e      # Playwright: demo, asking, retry and stop, PDF upload, follow-ups, map, quizzes, phone layout
 ```
 
-`pnpm run eval` downloads the textbook on its first run and needs no API key.
+`pnpm run eval` measures the grounding. It downloads the textbook on its first run and needs no API key. `pnpm run eval:answers` asks real models the same questions and saves the answers for grading; it prints the cost and stops unless you add `--yes`.
 
 Regenerate the client hooks and server schemas after editing the spec:
 
