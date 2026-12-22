@@ -100,6 +100,11 @@ export default function Home() {
       }
       return existingTab.id;
     }
+    const closed = chat.closedConcepts?.find(tab => tab.term.toLowerCase() === term.toLowerCase());
+    if (closed) {
+      addTab(chatId, { ...closed, parentId });
+      return closed.id;
+    }
     const newTabId = crypto.randomUUID();
     // A demo answer is already written. Opening the tab with it in place means no loading screen flashes up for a
     // frame first; the one tab that is meant to wait is opened blank, and ConceptView holds it back on purpose.

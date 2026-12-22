@@ -36,7 +36,7 @@ interface ChatViewProps {
 export const ChatView = React.memo(function ChatView({ chat, model, onModelChange, isVisible, onAddHistory, onRemoveHistory, onRemoveHistoryItems, onUpdateHistoryItem, onRename, onTermClick, onFollowUp, onAddSources, onOpenDemo, onShowMap }: ChatViewProps) {
   const [prompt, setPrompt] = React.useState('');
   const [newNoteId, setNewNoteId] = React.useState<string | null>(null);
-  const map = React.useMemo(() => buildConceptMap(mapPagesOf(chat)), [chat.history, chat.tabs, chat.sources]);
+  const map = React.useMemo(() => buildConceptMap(mapPagesOf(chat)), [chat.history, chat.tabs, chat.closedConcepts, chat.sources]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const answer = useStudyAnswer();
   // Set while the question being answered is the one that named the notebook, so stopping it can undo that

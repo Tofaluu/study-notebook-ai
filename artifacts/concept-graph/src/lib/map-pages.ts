@@ -16,7 +16,7 @@ export function mapPagesOf(chat: Chat): MapPage[] {
       links: item.explanation.terms.map((term) => ({ term: term.term, definition: term.plainDefinition })),
     });
   }
-  for (const tab of chat.tabs) {
+  for (const tab of [...chat.tabs, ...(chat.closedConcepts ?? [])]) {
     if (tab.type === 'chat') continue;
     const links = !tab.explanation ? []
       : 'prerequisiteTerms' in tab.explanation ? tab.explanation.prerequisiteTerms.map((term) => ({ term }))

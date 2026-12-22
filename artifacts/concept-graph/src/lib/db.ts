@@ -61,6 +61,8 @@ export interface Chat {
   history: HistoryItem[];
   sources: LectureSource[];
   tabs: WorkspaceTab[];
+  /** Concept pages whose tab was closed. Their answers and check results are kept for the map and for opening again */
+  closedConcepts?: ConceptTab[];
   activeTabId: string;
   folder?: string;
   accentDot?: NotebookAccentDot;
@@ -239,12 +241,14 @@ export async function setAppState(state: AppState) {
   saveQueue = saveQueue
     .catch(() => undefined)
     .then(async () => {
-      await set(ACTIVE_CHAT_KEY, state.activeChatId);
-      if (changes.changed.length === 0 && changes.removed.length === 0) return;
+      // The notebooks go first: a reload right after an edit cuts off whatever is still waiting
+      const savesActive = () => set(ACTIVE_CHAT_KEY, state.activeChatId);
+      if (changes.changed.length === 0 && changes.removed.length === 0) return savesActive();
 
       const user = await getSignedInUser();
       if (user) void cloud.save(latest);
       else await update<Chat[]>(CHATS_KEY, (stored) => applyChanges(stored ?? [], changes));
+      await savesActive();
       otherTabs.postMessage({ ...changes, userId: user?.id ?? null } satisfies TabMessage);
     })
     .catch((error) => {

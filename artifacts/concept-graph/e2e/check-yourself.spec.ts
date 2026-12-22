@@ -44,3 +44,17 @@ test('a new notebook opens ready for a question, whatever was on screen', async 
   await page.getByRole('button', { name: 'New Notebook' }).click();
   await expect(page.getByRole('textbox', { name: /^Ask/ }).filter({ visible: true })).toBeVisible();
 });
+
+test('closing a concept tab keeps its result on the map, and opening it again brings it back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('term-relative error').click();
+  await quiz(page).getByRole('button', { name: 'Start' }).click();
+  await answer(page, ['99%', 'The gaps between doubles grow', /^16$/]);
+  await page.getByRole('button', { name: 'Close relative error' }).click();
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Concept map' }).click();
+  await page.getByRole('button', { name: 'relative error, to review' }).click();
+  await expect(quiz(page)).toContainText('2 of 3 right');
+  await expect(page.getByRole('button', { name: 'Close relative error' })).toHaveCount(1);
+});
