@@ -1,13 +1,12 @@
-import { useAuth } from '@/hooks/use-auth';
-import { useBilling } from '@/hooks/use-billing';
 import { useSaveFailed } from '@/hooks/use-sync-status';
 import React, { useState } from 'react';
-import { FileText, Trash2, UploadCloud, Loader2, Plus, Edit2, Settings, MoreHorizontal, User, Check, X, Search, Folder, ChevronRight, ChevronDown } from 'lucide-react';
+import { Trash2, Plus, Edit2, Check, X, Search, Folder, ChevronRight, ChevronDown } from 'lucide-react';
+import { AccountBar } from '@/components/AccountBar';
+import { MaterialsPanel } from '@/components/MaterialsPanel';
+import { SectionMenu } from '@/components/SectionMenu';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Chat, type NotebookAccentDot } from '@/lib/db';
-import { dropUnusedPdfs, keepPdf } from '@/lib/pdf-files';
 import type { LectureSource } from '@workspace/api-client-react';
-import { MAX_SOURCE_CHARS, sourceLength } from '@workspace/study-core';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,72 +27,6 @@ function NotebookMark() {
       <path d="M8.5 2.5v19" />
       <path d="M13.5 2.5v8l2-1.6 2 1.6v-8z" className="fill-primary stroke-primary" />
     </svg>
-  );
-}
-
-// A section's bulk actions behind a "⋯" button, so destructive ones don't sit beside the heading in red
-function SectionMenu({ label, items, buttonRef }: {
-  label: string;
-  items: { label: string; onSelect: () => void; destructive?: boolean }[];
-  buttonRef: React.RefObject<HTMLButtonElement | null>;
-}) {
-  const [open, setOpen] = useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const onPointerDown = (e: PointerEvent) => {
-      if (!menuRef.current?.parentElement?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, buttonRef]);
-
-  return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
-      >
-        <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
-      </button>
-      {open && (
-        <div ref={menuRef} role="menu" aria-label={label} className="absolute right-0 top-9 z-20 min-w-40 rounded-lg border border-border bg-popover p-1 shadow-md animate-in fade-in zoom-in-95 duration-100 ease-out">
-          {items.map(item => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); item.onSelect(); }}
-              className={`block w-full whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-[transform,background-color] duration-150 ease-out active:scale-[0.98] ${
-                item.destructive === false
-                  ? 'text-foreground hover:bg-foreground/5 focus-visible:bg-foreground/5'
-                  : 'text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -129,13 +62,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat, onSwitchChat, onDeleteChat, onDeleteChats, onDeleteAllChats, onRenameChat, onUpdateChatMeta, onSetSources }: SidebarProps) {
-  const { user } = useAuth();
-  const { status: billing, synced: billingSynced, unavailable: billingUnavailable } = useBilling();
-  const displayName = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User';
-  const [isUploading, setIsUploading] = useState(false);
   const saveFailed = useSaveFailed();
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [isSelectingChats, setIsSelectingChats] = useState(false);
@@ -145,9 +72,8 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
   const [organizingChatId, setOrganizingChatId] = useState<string | null>(null);
   const [folderDraft, setFolderDraft] = useState('');
   // Which bulk removal is waiting for confirmation (opened from a section's ⋯ menu or multi-select)
-  const [confirming, setConfirming] = useState<'notebooks' | 'selected-notebooks' | 'materials' | null>(null);
+  const [confirming, setConfirming] = useState<'notebooks' | 'selected-notebooks' | null>(null);
   const notebooksMenuRef = React.useRef<HTMLButtonElement>(null);
-  const materialsMenuRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     if (!isSelectingChats) return;
@@ -260,91 +186,6 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
       return next;
     });
   };
-
-  const processFilesRef = React.useRef<((files: File[]) => Promise<void>) | null>(null);
-
-  React.useEffect(() => {
-    const handleCustomUpload = (e: Event) => {
-      const files = (e as CustomEvent<File[]>).detail;
-      if (processFilesRef.current) processFilesRef.current(files);
-    };
-    window.addEventListener('upload-pdfs', handleCustomUpload);
-    return () => window.removeEventListener('upload-pdfs', handleCustomUpload);
-  }, []);
-
-  const processFiles = async (files: File[]) => {
-    if (!activeChat || files.length === 0 || isUploading) return;
-    const allowedFiles = files.filter(f =>
-      f.type === 'application/pdf' ||
-      f.name.toLowerCase().endsWith('.pdf') ||
-      f.type.startsWith('image/')
-    );
-    const rejectedCount = files.length - allowedFiles.length;
-
-    if (allowedFiles.length === 0) {
-      setUploadError('Please choose PDF or image files.');
-      return;
-    }
-
-    setUploadError(rejectedCount > 0 ? `${rejectedCount} unsupported ${rejectedCount === 1 ? 'file' : 'files'} skipped.` : null);
-    setIsUploading(true);
-
-    try {
-      const newSources = [];
-      const unreadable: string[] = [];
-      for (const file of allowedFiles) {
-        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-          const { extractTextFromPDF } = await import('@/lib/pdf');
-          const extracted = await extractTextFromPDF(file);
-          if (!extracted.text.trim()) {
-            unreadable.push(file.name);
-            continue;
-          }
-          const id = crypto.randomUUID();
-          await keepPdf(id, file);
-          newSources.push({
-            id,
-            name: file.name,
-            type: 'pdf' as const,
-            text: extracted.text,
-            pageCount: extracted.pageCount,
-            pages: extracted.pages
-          });
-        } else if (file.type.startsWith('image/')) {
-          const base64 = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-          newSources.push({
-            id: crypto.randomUUID(),
-            name: file.name,
-            type: 'image' as const,
-            text: `[Image file: ${file.name}]`,
-            base64Data: base64,
-            mimeType: file.type,
-            pageCount: 1,
-            pages: [{ pageNumber: 1, text: `[Image file: ${file.name}]` }]
-          });
-        }
-      }
-      if (newSources.length > 0) onSetSources([...activeChat.sources, ...newSources]);
-      if (unreadable.length > 0) setUploadError(`${unreadable.join(', ')} has no text to read, only pictures of pages. Add screenshots of the pages you need instead.`);
-    } catch (err) {
-      console.error("PDF Parsing Error:", err);
-      setUploadError('One or more PDFs could not be read.');
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    processFiles(Array.from(e.target.files ?? []));
-    e.target.value = '';
-  };
-
-  processFilesRef.current = processFiles;
 
   return (
     <aside className={`
@@ -785,168 +626,11 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
           })()}
         </div>
 
-        {/* Materials Section */}
-        {activeChat && (
-          <div className="p-4 space-y-4 shrink-0">
-            <div className="flex items-center justify-between px-2">
-              <h2 className="text-sm font-medium text-muted-foreground">Materials</h2>
-              {activeChat.sources.length > 0 && (
-                <>
-                  <SectionMenu
-                    label="More material actions"
-                    buttonRef={materialsMenuRef}
-                    items={[{ label: 'Remove all materials…', onSelect: () => setConfirming('materials') }]}
-                  />
-                  <AlertDialog open={confirming === 'materials'} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
-                    <AlertDialogContent onCloseAutoFocus={(e) => { e.preventDefault(); materialsMenuRef.current?.focus(); }}>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Remove all materials?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          The {activeChat.sources.length === 1 ? 'file' : `${activeChat.sources.length} files`} attached to this notebook will be removed. Answers you already have stay, but new questions won’t see these files.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => onSetSources([])} variant="destructive">
-                          Remove all
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </>
-              )}
-            </div>
-
-            <label
-              onDragEnter={(e) => { e.preventDefault(); if (!isUploading) setIsDraggingFiles(true); }}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = isUploading ? 'none' : 'copy'; }}
-              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDraggingFiles(false); }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingFiles(false);
-                processFiles(Array.from(e.dataTransfer.files));
-              }}
-              className={`group flex h-28 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed bg-card transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.99] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${
-                isUploading ? 'cursor-wait opacity-70 border-border'
-                  : isDraggingFiles ? 'cursor-copy border-primary bg-primary/10'
-                  : 'cursor-pointer border-border hover:border-foreground/30 hover:bg-foreground/[0.03]'
-              }`}
-            >
-              <div className="flex flex-col items-center justify-center pt-4 pb-4">
-                {isUploading ? <Loader2 className="w-6 h-6 text-muted-foreground animate-spin mb-2" strokeWidth={1.75} /> : <UploadCloud className="w-6 h-6 text-muted-foreground group-hover:text-foreground mb-2 transition-colors" strokeWidth={1.75} />}
-                <p className="px-2 text-center text-sm font-medium text-foreground">
-                  {isUploading ? 'Reading files…' : isDraggingFiles ? 'Drop to add' : 'Add PDFs or images'}
-                </p>
-                {!isUploading && !isDraggingFiles && <p className="text-xs text-muted-foreground">or drop them here</p>}
-              </div>
-              <input type="file" className="sr-only" aria-label="Add PDFs or images" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" multiple onChange={handleFileUpload} disabled={isUploading} />
-            </label>
-            {uploadError && <p role="alert" className="px-2 text-xs text-destructive">{uploadError}</p>}
-
-            {sourceLength(activeChat.sources) > MAX_SOURCE_CHARS && (
-              <p className="px-2 text-xs text-muted-foreground">That’s a lot of pages. Each answer uses the ones closest to your question.</p>
-            )}
-
-            <ul className="space-y-2">
-              {activeChat.sources.map(s => (
-                <li
-                  key={s.id}
-                  className="group relative flex items-start gap-3 rounded-xl border border-border bg-card p-3"
-                >
-                  {s.type === 'image' && s.base64Data ? <div className="w-8 h-8 rounded shrink-0 overflow-hidden bg-muted flex items-center justify-center"><img src={s.base64Data} alt={s.name} className="w-full h-full object-cover" /></div> : <FileText className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.75} />}
-                  <div className="flex-1 min-w-0 pr-8">
-                    <p className="text-sm font-medium text-foreground truncate" title={s.name}>{s.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{s.type === 'image' ? 'Image' : `${s.pageCount} ${s.pageCount === 1 ? 'page' : 'pages'}`}</p>
-                  </div>
-                  <button
-                    onClick={() => onSetSources(activeChat.sources.filter(src => src.id !== s.id))}
-                    aria-label={`Remove ${s.name}`}
-                    title="Remove"
-                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[transform,opacity,background-color,color] duration-150 ease-out group-hover:opacity-100 group-focus-within:opacity-100 active:scale-90 [@media(hover:none)]:opacity-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {activeChat && <MaterialsPanel sources={activeChat.sources} onSetSources={onSetSources} />}
       </div>
 
       {saveFailed && <p role="status" className="shrink-0 border-t border-border/50 px-4 py-2 text-xs text-destructive">Not saved yet. Trying again…</p>}
-      <div className="p-4 border-t border-border/50 shrink-0 bg-background/50 flex items-center justify-between gap-2">
-        {user ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 shrink-0 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold uppercase">
-              {displayName.charAt(0)}
-            </div>
-            <span className="text-sm font-medium text-foreground truncate max-w-[96px]">
-              {displayName}
-            </span>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-settings', { detail: { tab: 'plan' } }))}
-              title="View plan and usage"
-              data-testid="sidebar-plan-pill"
-              className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium tabular-nums transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] ${
-                !billing.authenticated && !billingSynced
-                  ? 'bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/10 hover:text-foreground'
-                  : billing.plan === 'pro'
-                    ? billing.remaining === 0
-                      ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
-                      : 'bg-primary/15 text-primary hover:bg-primary/25'
-                    : billing.remaining === 0
-                      ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
-                      : 'bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/10 hover:text-foreground'
-              }`}
-            >
-              {!billing.authenticated && !billingSynced
-                ? (billingUnavailable ? 'Offline' : 'Syncing…')
-                : billing.plan === 'pro'
-                  ? `Pro · ${billing.usagePercent ?? 0}%`
-                  : `Free · ${billing.remaining}`}
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event('open-auth'))}
-            title="Sign in or sign up for 15 free questions"
-            className="inline-flex h-8 flex-1 items-center justify-center gap-2 rounded-lg border border-border/70 bg-card/80 px-3 text-xs font-medium text-foreground transition-[transform,background-color,border-color] duration-150 ease-out hover:border-border hover:bg-card active:scale-[0.97]"
-          >
-            <User className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
-            <span>Sign in</span>
-          </button>
-        )}
-
-        <div className="flex items-center gap-1">
-          {user && (
-            <button
-              onClick={async () => {
-                const { supabase } = await import('@/lib/supabase');
-                const { clearLocalChats } = await import('@/lib/db');
-                await clearLocalChats();
-                await dropUnusedPdfs([]);
-                await supabase.auth.signOut();
-                window.location.reload();
-              }}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-destructive active:scale-90"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-            </button>
-          )}
-          <button
-            onClick={() => window.dispatchEvent(new Event('open-settings'))}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90"
-            aria-label="Settings"
-            title="Settings"
-          >
-            <Settings className="w-4 h-4" strokeWidth={1.75} />
-          </button>
-        </div>
-      </div>
+      <AccountBar />
     </aside>
   );
 }

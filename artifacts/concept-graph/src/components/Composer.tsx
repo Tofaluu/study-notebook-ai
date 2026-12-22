@@ -1,6 +1,7 @@
 import React from 'react';
 import type { LectureSource, StudyModel } from '@workspace/api-client-react';
 import { Mic, NotebookPen, Send, Square } from 'lucide-react';
+import { readImage } from '@/lib/read-files';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ModelPicker } from './ModelPicker';
@@ -28,36 +29,10 @@ export function Composer({ value, onChange, hasSources, isPending, showsVoiceBar
   const isListening = !!voice?.isListening;
 
   const handlePaste = async (e: React.ClipboardEvent) => {
-    const items = Array.from(e.clipboardData.items);
-    const imageItems = items.filter(item => item.type.startsWith('image/'));
-    
-    if (imageItems.length > 0) {
-      e.preventDefault();
-      const newSources: LectureSource[] = [];
-      for (const item of imageItems) {
-        const file = item.getAsFile();
-        if (!file) continue;
-        
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        
-        newSources.push({
-          id: crypto.randomUUID(),
-          name: file.name || `Pasted Image ${new Date().toLocaleTimeString()}`,
-          type: 'image' as const,
-          text: `[Pasted Image: ${file.name || 'image'}]`,
-          base64Data: base64,
-          mimeType: file.type,
-          pageCount: 1,
-          pages: [{ pageNumber: 1, text: `[Pasted Image: ${file.name || 'image'}]` }]
-        });
-      }
-      onAddSources(newSources);
-    }
+    const images = Array.from(e.clipboardData.items).filter((item) => item.type.startsWith('image/')).flatMap((item) => item.getAsFile() ?? []);
+    if (images.length === 0) return;
+    e.preventDefault();
+    onAddSources(await Promise.all(images.map((file) => readImage(file, file.name || `Pasted Image ${new Date().toLocaleTimeString()}`))));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
