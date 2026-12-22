@@ -1,4 +1,5 @@
 import type { LectureSource } from "@workspace/api-zod";
+import { ProviderError } from "./provider-error";
 import { repairEscapedNewlines, MAX_SOURCE_CHARS, pageHeader, selectPages } from "@workspace/study-core";
 import type { ImageInput, JsonSchema } from "./types";
 
@@ -109,30 +110,23 @@ export function describeFailure(error: unknown): { status: number; code: Failure
   if (error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError")) {
     return { status: 500, code: "bad_reply", error: "The model’s reply was cut off or malformed. Try again." };
   }
-  const message = getErrorMessage(error);
-  if (message.startsWith("The provided API key")) return { status: 401, code: "invalid_key", error: message };
-  if (message.startsWith("Quota or rate limit")) return { status: 429, code: "rate_limited", error: message };
-  return { status: 500, code: "provider_error", error: message };
+  if (!(error instanceof ProviderError)) {
+    const reason = redactSecrets(error instanceof Error ? error.message : String(error));
+    return { status: 500, code: "provider_error", error: `An error occurred while communicating with the AI provider: ${reason}` };
+  }
+
+  const detail = redactSecrets(error.detail).slice(0, 200);
+  // Gemini reports a bad key as 400
+  if (error.status === 401 || error.status === 403 || (error.status === 400 && /api key not valid/i.test(detail))) {
+    return { status: 401, code: "invalid_key", error: "The provided API key is invalid or unauthorized. Please verify your API key and update it in API Key Settings." };
+  }
+  if (error.status === 429) {
+    return { status: 429, code: "rate_limited", error: "Quota or rate limit exceeded for this API key. Please check your usage limits or try again in a few moments." };
+  }
+  if (error.status >= 500) {
+    return { status: 500, code: "provider_error", error: "The AI provider is having trouble right now. Try again in a moment, or pick another model." };
+  }
+  return { status: 500, code: "provider_error", error: `The AI provider couldn’t take this question.${detail ? ` It said: ${detail}` : ""}` };
 }
 
-export function getErrorMessage(error: unknown): string {
-  const msg = redactSecrets(error instanceof Error ? error.message : String(error));
-  if (
-    msg.includes("API_KEY_INVALID") ||
-    msg.includes("API key not valid") ||
-    msg.includes("invalid_api_key") ||
-    msg.includes("authentication_error") ||
-    msg.includes("PERMISSION_DENIED") ||
-    msg.includes("401") ||
-    msg.includes("403")
-  ) {
-    return "The provided API key is invalid or unauthorized. Please verify your API key and update it in API Key Settings.";
-  }
-  if (msg.includes("400")) {
-    return `Bad Request (400) from AI provider: ${msg}`;
-  }
-  if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
-    return "Quota or rate limit exceeded for this API key. Please check your usage limits or try again in a few moments.";
-  }
-  return `An error occurred while communicating with the AI provider: ${msg}`;
-}
+export const getErrorMessage = (error: unknown) => describeFailure(error).error;

@@ -1,4 +1,5 @@
 import type { ProviderAdapter } from "./types";
+import { ProviderError } from "./provider-error";
 import { stripDataUrlPrefix, wrapPlainAnswer } from "./normalize";
 
 const SYSTEM_PROMPT =
@@ -10,18 +11,22 @@ type AnthropicContentPart =
 
 interface StreamEvent {
   type?: string;
-  error?: { message?: string };
+  error?: { type?: string; message?: string };
   delta?: { type?: string; partial_json?: string; text?: string };
 }
 
 interface MessagesResponse {
-  error?: { message?: string };
+  error?: { type?: string; message?: string };
   content?: Array<{ type: string; text?: string; input?: unknown }>;
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
   };
 }
+
+// Inside a stream Anthropic names the problem instead of giving a status
+const STATUS_OF: Record<string, number> = { authentication_error: 401, permission_error: 403, rate_limit_error: 429, invalid_request_error: 400 };
+const toProviderError = (error?: { type?: string; message?: string }) => new ProviderError(STATUS_OF[error?.type ?? ""] ?? 500, error?.message ?? "");
 
 export const anthropic: ProviderAdapter = {
   id: "anthropic",
@@ -67,7 +72,7 @@ export const anthropic: ProviderAdapter = {
   extractText(payload) {
     const response = payload as MessagesResponse;
     if (response.error) {
-      throw new Error(`Anthropic API Error: ${response.error.message}`);
+      throw toProviderError(response.error);
     }
 
     const toolCall = response.content?.find((block) => block.type === "tool_use");
@@ -90,7 +95,7 @@ export const anthropic: ProviderAdapter = {
 
   extractDelta(event) {
     const { type, error, delta } = event as StreamEvent;
-    if (type === "error") throw new Error(`Anthropic API Error: ${error?.message}`);
+    if (type === "error") throw toProviderError(error);
     return delta?.type === "input_json_delta" ? delta.partial_json : undefined;
   },
 

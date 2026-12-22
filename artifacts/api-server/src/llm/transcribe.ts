@@ -1,4 +1,5 @@
 import { stripDataUrlPrefix } from "./normalize";
+import { throwIfRefused } from "./provider-error";
 
 export type TranscribeProviderId = "gemini" | "openai";
 
@@ -35,11 +36,6 @@ export function isSupportedAudioType(mimeType: string): boolean {
   return mimeType.split(";")[0].trim().toLowerCase() in EXTENSIONS;
 }
 
-async function ensureOk(response: Response): Promise<void> {
-  if (response.ok) return;
-  throw new Error(`API request failed (${response.status}): ${await response.text()}`);
-}
-
 /** Turns one short recording into text with the user's own key. Returns "" when nothing was said. */
 export async function transcribeAudio(
   { provider, apiKey, audio, mimeType }: TranscribeRequest,
@@ -58,7 +54,7 @@ export async function transcribeAudio(
       body: form,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    await ensureOk(response);
+    await throwIfRefused(response);
     const payload = (await response.json()) as { text?: string };
     return (payload.text ?? "").trim();
   }
@@ -78,7 +74,7 @@ export async function transcribeAudio(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
   );
-  await ensureOk(response);
+  await throwIfRefused(response);
   const payload = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   return (payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim();
 }

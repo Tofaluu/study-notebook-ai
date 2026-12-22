@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeFailure,
   formatSources,
   getErrorMessage,
   imagesFromSources,
   normalizeExplanation,
   stripAdditionalProperties,
 } from "./normalize";
+import { ProviderError, throwIfRefused } from "./provider-error";
 
 describe("formatSources", () => {
   const sources = [
@@ -124,9 +126,10 @@ describe("imagesFromSources", () => {
 
 describe("getErrorMessage", () => {
   it.each([
-    [new Error("API request failed (401): nope"), "invalid or unauthorized"],
-    [new Error("API request failed (429): slow down"), "rate limit exceeded"],
-    [new Error("API request failed (400): bad schema"), "Bad Request (400)"],
+    [new ProviderError(401, "nope"), "invalid or unauthorized"],
+    [new ProviderError(400, "API key not valid. Please pass a valid API key."), "invalid or unauthorized"],
+    [new ProviderError(429, "slow down"), "rate limit exceeded"],
+    [new ProviderError(400, "Your credit balance is too low"), "It said: Your credit balance is too low"],
     ["socket hang up", "communicating with the AI provider: socket hang up"],
     [
       new Error("fetch failed https://example.com?key=AIzaSySecretKeyValue1234567890"),
@@ -134,5 +137,23 @@ describe("getErrorMessage", () => {
     ],
   ])("maps %s to a readable message", (error, expected) => {
     expect(getErrorMessage(error)).toContain(expected);
+  });
+});
+
+describe("describeFailure", () => {
+  it.each([
+    [new ProviderError(429, "Limit 40000, Used 39000, Requested 24030"), "rate_limited"],
+    [new ProviderError(500, "Internal error, request id req_84017"), "provider_error"],
+    [new ProviderError(503, "Overloaded, retry after 1400ms"), "provider_error"],
+    [new ProviderError(400, "max_tokens must be under 4290"), "provider_error"],
+  ])("goes by the status, not by digits in the message: %s", (error, code) => {
+    expect(describeFailure(error).code).toBe(code);
+  });
+
+  it("shows a provider's own sentence, but never a page of HTML or a key", async () => {
+    const refuse = (body: string) => throwIfRefused(new Response(body, { status: 400 })).catch((error: unknown) => describeFailure(error).error);
+    expect(await refuse(JSON.stringify({ error: { message: "Unknown model" } }))).toContain("Unknown model");
+    expect(await refuse("<html>Bad gateway</html>")).not.toContain("html");
+    expect(await refuse(JSON.stringify({ error: { message: "Bad key sk-proj-abcdefghijklmnop1234" } }))).not.toContain("abcdefgh");
   });
 });
