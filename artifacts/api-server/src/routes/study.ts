@@ -11,6 +11,7 @@ import { DEFAULT_MODEL, generateStructured, resolveProvider } from "../llm/provi
 import { getErrorMessage, imagesFromSources, normalizeExplanation } from "../llm/normalize";
 import { buildConceptPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
 import { selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
+import { withGroundedCitations } from "../llm/citations";
 import type { ProviderAdapter, TokenUsage } from "../llm/types";
 import { gemini } from "../llm/gemini";
 import { openai } from "../llm/openai";
@@ -137,7 +138,7 @@ router.post("/study/explain", async (req, res) => {
 
     res.json(
       ExplainStudyTopicResponse.parse({
-        ...(normalizeExplanation(raw) as object),
+        ...(withGroundedCitations(normalizeExplanation(raw), sources) as object),
         generatedAt: new Date().toISOString(),
       }),
     );
@@ -197,7 +198,7 @@ router.post("/study/concepts/explain", async (req, res) => {
 
     await access.consumeQuota(usage);
 
-    res.json(ExplainTechnicalConceptResponse.parse(normalizeExplanation(raw)));
+    res.json(ExplainTechnicalConceptResponse.parse(withGroundedCitations(normalizeExplanation(raw), sources)));
   } catch (error) {
     req.log.error({ err: error }, "Technical concept explanation failed");
     res.json({
@@ -253,7 +254,7 @@ router.post("/study/follow-ups/explain", async (req, res) => {
 
     await access.consumeQuota(usage);
 
-    res.json(ExplainSelectedPassageResponse.parse(normalizeExplanation(raw)));
+    res.json(ExplainSelectedPassageResponse.parse(withGroundedCitations(normalizeExplanation(raw), sources)));
   } catch (error) {
     req.log.error({ err: error }, "Selected passage explanation failed");
     res.json({

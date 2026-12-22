@@ -42,6 +42,8 @@ export interface PageReference {
   sourceName: string;
   pageNumber: number;
   excerpt: string;
+  /** Set by the server. True when the excerpt was found on the cited page. */
+  verified?: boolean;
 }
 
 export interface ExplainableTerm {

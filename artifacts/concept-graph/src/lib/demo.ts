@@ -5,6 +5,7 @@ import type {
   StudyExplanation,
   TechnicalConceptExplanation,
 } from '@workspace/api-client-react';
+import { locateQuote } from '@workspace/study-core';
 import type { Chat } from '@/lib/db';
 
 // A pre-generated notebook so first-time visitors can explore the core
@@ -42,7 +43,14 @@ export const DEMO_SOURCE: LectureSource = {
 };
 
 function cite(pageNumber: number, excerpt: string): PageReference {
-  return { sourceId: DEMO_SOURCE_ID, sourceName: DEMO_SOURCE_NAME, pageNumber, excerpt };
+  const page = DEMO_PAGES.find((candidate) => candidate.pageNumber === pageNumber);
+  return {
+    sourceId: DEMO_SOURCE_ID,
+    sourceName: DEMO_SOURCE_NAME,
+    pageNumber,
+    excerpt,
+    verified: !!page && locateQuote(page.text, excerpt) !== null,
+  };
 }
 
 const DEMO_QUESTION = 'Why does 0.1 + 0.2 not equal 0.3 in most programming languages?';

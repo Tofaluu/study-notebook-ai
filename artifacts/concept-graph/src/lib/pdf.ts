@@ -55,17 +55,11 @@ export async function extractTextFromPDF(file: File): Promise<{ text: string, pa
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
     
-    // Extract strings from text items
-    const strings = content.items.map(item => {
-      // type checking for TextItem since item can be TextItem | TextMarkedContent
-      if ('str' in item) {
-        return item.str;
-      }
-      return '';
-    });
-    
-    // Join with spaces, roughly maintaining spacing
-    const pageText = strings.join(' ');
+    // Keep the page's own line breaks so it stays readable when a citation opens it
+    const pageText = content.items
+      .map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : ''))
+      .join('')
+      .trim();
     
     pages.push({
       pageNumber: i,

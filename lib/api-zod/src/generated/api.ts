@@ -50,7 +50,8 @@ export const ExplainStudyTopicResponse = zod.object({
   "sourceId": zod.string(),
   "sourceName": zod.string(),
   "pageNumber": zod.number().int(),
-  "excerpt": zod.string()
+  "excerpt": zod.string(),
+  "verified": zod.boolean().optional().describe('Set by the server. True when the excerpt was found on the cited page.')
 })),
   "generatedAt": zod.string()
 })
@@ -86,7 +87,8 @@ export const ExplainTechnicalConceptResponse = zod.object({
   "sourceId": zod.string(),
   "sourceName": zod.string(),
   "pageNumber": zod.number().int(),
-  "excerpt": zod.string()
+  "excerpt": zod.string(),
+  "verified": zod.boolean().optional().describe('Set by the server. True when the excerpt was found on the cited page.')
 }))
 })
 
@@ -134,7 +136,8 @@ export const ExplainSelectedPassageResponse = zod.object({
   "sourceId": zod.string(),
   "sourceName": zod.string(),
   "pageNumber": zod.number().int(),
-  "excerpt": zod.string()
+  "excerpt": zod.string(),
+  "verified": zod.boolean().optional().describe('Set by the server. True when the excerpt was found on the cited page.')
 }))
 })
 

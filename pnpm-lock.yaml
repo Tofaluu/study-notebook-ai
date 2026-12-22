@@ -82,6 +82,9 @@ importers:
       '@workspace/api-zod':
         specifier: workspace:*
         version: link:../../lib/api-zod
+      '@workspace/study-core':
+        specifier: workspace:*
+        version: link:../../lib/study-core
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -222,6 +225,9 @@ importers:
       '@workspace/api-client-react':
         specifier: workspace:*
         version: link:../../lib/api-client-react
+      '@workspace/study-core':
+        specifier: workspace:*
+        version: link:../../lib/study-core
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -276,6 +282,12 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 3.25.76
+
+  lib/study-core:
+    devDependencies:
+      vitest:
+        specifier: ^5.0.4
+        version: 5.0.4(@types/node@25.9.6)(vite@7.3.6(@types/node@25.9.6)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
 
 packages:
 
