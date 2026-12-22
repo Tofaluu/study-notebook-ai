@@ -38,7 +38,12 @@ export function trimUnfinishedMarkdown(markdown: string): string {
   for (const mark of ["$", "`"]) {
     if ((line.split(mark).length - 1) % 2 === 1) return markdown.slice(0, lineStart + line.lastIndexOf(mark));
   }
-  return markdown;
+  // Bold can be read before it ends, so it is closed early rather than held back. Maths and code may hold a real **
+  const prose = line.replace(/\$[^$]*\$|`[^`]*`/g, (span) => "_".repeat(span.length));
+  if ((prose.split("**").length - 1) % 2 === 0) return markdown.replace(/(?<!\*)\*$/, "");
+  const bold = markdown.slice(lineStart + prose.lastIndexOf("**") + 2).replace(/\*$/, "").trimEnd();
+  const before = markdown.slice(0, lineStart + prose.lastIndexOf("**"));
+  return bold ? `${before}**${bold}**` : before;
 }
 
 /** What the API sends while it writes an answer, one JSON object per line. */

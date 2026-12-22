@@ -38,10 +38,10 @@ describe("formatSources", () => {
 });
 
 describe("normalizeExplanation", () => {
-  it("fills missing arrays and string fields", () => {
-    expect(normalizeExplanation({ terms: "oops" })).toEqual({
+  it("fills in everything but the answer", () => {
+    expect(normalizeExplanation({ answerMarkdown: "A stack is LIFO.", terms: "oops" })).toEqual({
       title: "Study Explanation",
-      answerMarkdown: "No explanation provided.",
+      answerMarkdown: "A stack is LIFO.",
       terms: [],
       sourceRefs: [],
       prerequisiteTerms: [],
@@ -58,6 +58,14 @@ describe("normalizeExplanation", () => {
       answerMarkdown: "A function calling itself.",
       terms: [],
     });
+  });
+
+  it.each([
+    ["is missing", { title: "Stacks" }],
+    ["is blank", { answerMarkdown: "  " }],
+    ["is only a schema", { type: "object", properties: { answerMarkdown: { type: "string", description: "The answer" } } }],
+  ])("rejects a reply whose answer %s", (_, raw) => {
+    expect(() => normalizeExplanation(raw)).toThrow(SyntaxError);
   });
 
   it("repairs double-escaped newlines from structured outputs", () => {

@@ -32,6 +32,10 @@ describe("trimUnfinishedMarkdown", () => {
     ["Use `Number.EPS", "Use "],
     ["Done: $x$ and `y`.", "Done: $x$ and `y`."],
     ["$$\nx\n$$\n\nAfter", "$$\nx\n$$\n\nAfter"],
+    ["agree on **sequen", "agree on **sequen**"],
+    ["agree on **", "agree on "],
+    ["agree on **sequence*", "agree on **sequence**"],
+    ["**Done** and `a ** b`", "**Done** and `a ** b`"],
   ])("%j becomes %j", (input, output) => expect(trimUnfinishedMarkdown(input)).toBe(output));
 });
 

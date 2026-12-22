@@ -290,10 +290,15 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
 
     try {
       const newSources = [];
+      const unreadable: string[] = [];
       for (const file of allowedFiles) {
         if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
           const { extractTextFromPDF } = await import('@/lib/pdf');
           const extracted = await extractTextFromPDF(file);
+          if (!extracted.text.trim()) {
+            unreadable.push(file.name);
+            continue;
+          }
           newSources.push({
             id: crypto.randomUUID(),
             name: file.name,
@@ -321,7 +326,8 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
           });
         }
       }
-      onSetSources([...activeChat.sources, ...newSources]);
+      if (newSources.length > 0) onSetSources([...activeChat.sources, ...newSources]);
+      if (unreadable.length > 0) setUploadError(`${unreadable.join(', ')} has no text to read, only pictures of pages. Add screenshots of the pages you need instead.`);
     } catch (err) {
       console.error("PDF Parsing Error:", err);
       setUploadError('One or more PDFs could not be read.');
