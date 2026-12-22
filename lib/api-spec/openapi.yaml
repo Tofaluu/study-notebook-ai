@@ -244,7 +244,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LectureSource"
+        history:
+          type: array
+          description: The turns before this question, oldest first
+          items:
+            $ref: "#/components/schemas/ChatTurn"
       required: [prompt, sources]
+    ChatTurn:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, ai]
+        text:
+          type: string
+      required: [role, text]
     StudyExplanation:
       type: object
       properties:

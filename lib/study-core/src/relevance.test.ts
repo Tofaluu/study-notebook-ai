@@ -27,6 +27,12 @@ describe("selectPages", () => {
     for (const s of result) expect(s.pages.map((p) => p.pageNumber)).toEqual(s.pages.map((p) => p.pageNumber).sort((a, b) => a - b));
   });
 
+  it("stays on the topic of earlier questions for a vague follow-up, and leaves it for a new one", () => {
+    const earlier = "How does Dijkstra find the shortest path?";
+    expect(picked(selectPages(sources, "Can you give me an example?", 4000, earlier))).toContain("two:38");
+    expect(picked(selectPages(sources, "What are stacks?", 4000, earlier))).toContain("one:5");
+  });
+
   it("starts from the beginning when nothing matches", () => {
     expect(picked(selectPages(sources, "zebra", 2000))[0]).toBe("one:1");
   });

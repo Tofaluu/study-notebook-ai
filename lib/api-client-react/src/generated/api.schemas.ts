@@ -70,10 +70,25 @@ export const StudyModel = {
   'claude-fable-5-1': 'claude-fable-5-1',
 } as const;
 
+export type ChatTurnRole = typeof ChatTurnRole[keyof typeof ChatTurnRole];
+
+
+export const ChatTurnRole = {
+  user: 'user',
+  ai: 'ai',
+} as const;
+
+export interface ChatTurn {
+  role: ChatTurnRole;
+  text: string;
+}
+
 export interface StudyExplanationInput {
   prompt: string;
   model?: StudyModel;
   sources: LectureSource[];
+  /** The turns before this question, oldest first */
+  history?: ChatTurn[];
 }
 
 export interface StudyExplanation {

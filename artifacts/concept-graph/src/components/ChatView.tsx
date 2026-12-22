@@ -115,15 +115,11 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
     pendingPromptTextRef.current = question.content;
 
     // The last two turns are enough to follow up on
-    const historyContext = before
+    const history = before
       .slice(-4)
-      .map(item => `${item.type === 'user' ? 'User' : 'AI'}: ${item.type === 'user' ? item.content : item.explanation?.answerMarkdown || ''}`)
-      .join('\n\n');
-    const prompt = historyContext
-      ? `PREVIOUS CHAT HISTORY FOR CONTEXT:\n${historyContext}\n\nCURRENT QUESTION:\n${question.content}`
-      : question.content;
+      .map((item) => ({ role: item.type === 'user' ? ('user' as const) : ('ai' as const), text: item.type === 'user' ? item.content : item.explanation?.answerMarkdown ?? '' }));
 
-    void answer.start({ prompt, model, sources: chat.sources }, {
+    void answer.start({ prompt: question.content, history, model, sources: chat.sources }, {
       success: (data) => {
         pendingUserMsgIdRef.current = null;
         pendingPromptTextRef.current = '';

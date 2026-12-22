@@ -35,7 +35,11 @@ export const ExplainStudyTopicBody = zod.object({
   "pageNumber": zod.number().int(),
   "text": zod.string()
 }))
-}))
+})),
+  "history": zod.array(zod.object({
+  "role": zod.enum(['user', 'ai']),
+  "text": zod.string()
+})).optional().describe('The turns before this question, oldest first')
 })
 
 export const ExplainStudyTopicResponse = zod.object({
