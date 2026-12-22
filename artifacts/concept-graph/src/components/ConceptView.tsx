@@ -114,7 +114,9 @@ export const ConceptView = React.memo(function ConceptView({ tab, sources, model
       <PenWriter variant="notebook" className="mb-6" />
       <h2 className="mb-2 font-serif text-2xl font-semibold text-foreground">Explaining “{tab.term}”</h2>
       <p className="text-muted-foreground">
-        {sources.length > 0
+        {getDemoConcept(sources, tab.term)
+          ? 'This one was written for the demo.'
+          : sources.length > 0
           ? 'Writing a beginner-friendly page from your materials…'
           : 'Writing a beginner-friendly explanation…'}
       </p>
