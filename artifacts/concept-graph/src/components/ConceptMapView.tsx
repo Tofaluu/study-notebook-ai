@@ -1,19 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildConceptMap,
-  checkResult,
-  conceptKey,
   edgeOfBox,
   gapsBetween,
   layoutMap,
   suggestNext,
   type Box,
   type MapNode,
-  type MapPage,
 } from '@workspace/study-core';
 import { ArrowRight, Check, Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
 import type { Chat } from '@/lib/db';
-import { DEMO_CONCEPTS, DEMO_SOURCE_ID } from '@/lib/demo';
+import { mapPagesOf } from '@/lib/map-pages';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -21,54 +18,6 @@ interface ConceptMapViewProps {
   chat: Chat;
   onOpenPage: (tabId: string) => void;
   onOpenConcept: (term: string, contextSnippet: string) => void;
-}
-
-function pagesOf(chat: Chat): MapPage[] {
-  const chatTabId = chat.tabs.find((tab) => tab.type === 'chat')?.id ?? '';
-  const pages: MapPage[] = [];
-
-  for (const item of chat.history) {
-    if (item.type !== 'ai' || !item.explanation) continue;
-    pages.push({
-      id: item.id,
-      kind: 'answer',
-      title: item.explanation.title,
-      links: item.explanation.terms.map((term) => ({ term: term.term, definition: term.plainDefinition })),
-    });
-  }
-  for (const tab of chat.tabs) {
-    if (tab.type === 'chat') continue;
-    const links = !tab.explanation ? []
-      : 'prerequisiteTerms' in tab.explanation ? tab.explanation.prerequisiteTerms.map((term) => ({ term }))
-      : tab.explanation.terms.map((term) => ({ term: term.term, definition: term.plainDefinition }));
-    pages.push({
-      id: tab.id,
-      kind: tab.type,
-      title: tab.customName || (tab.type === 'follow-up' ? tab.question : tab.title),
-      term: tab.type === 'concept' ? tab.term : undefined,
-      text: tab.explanation?.answerMarkdown,
-      check: tab.type === 'concept' ? checkResult(tab.quiz) : undefined,
-      links,
-      openedFrom: tab.parentId === chatTabId ? undefined : tab.parentId,
-    });
-  }
-
-  // The demo's concept pages are already written, so its links are known before they are opened
-  if (chat.sources.some((source) => source.id === DEMO_SOURCE_ID)) {
-    const known = new Map(pages.flatMap((page) => page.links.map((link) => [conceptKey(link.term), link.term])));
-    for (const [term, concept] of Object.entries(DEMO_CONCEPTS)) {
-      pages.push({
-        id: `demo:${term}`,
-        kind: 'concept',
-        title: concept.title,
-        term: known.get(conceptKey(term)) ?? term,
-        text: concept.answerMarkdown,
-        links: concept.prerequisiteTerms.map((prerequisite) => ({ term: prerequisite })),
-        opened: false,
-      });
-    }
-  }
-  return pages;
 }
 
 const NODE_HEIGHT = { answer: 48, concept: 38, 'follow-up': 34 };
@@ -139,7 +88,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
   const [focusId, setFocusId] = useState<string | null>(null);
 
-  const map = useMemo(() => buildConceptMap(pagesOf(chat)), [chat]);
+  const map = useMemo(() => buildConceptMap(mapPagesOf(chat)), [chat]);
   const isWide = size.width > 720;
   const rowWidth = Math.min(980, size.width - 48);
   const { boxes, path } = useMemo(
@@ -215,7 +164,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   const concepts = map.nodes.filter((node) => node.kind === 'concept');
   const openedCount = concepts.filter((node) => node.opened).length;
   const knownCount = concepts.filter((node) => node.check === 'known').length;
-  const next = suggestNext(map);
+  const next = suggestNext(map.nodes);
   const focused = map.nodes.find((node) => node.id === focusId);
   const shown = focused ?? next;
   const near = useMemo(() => {

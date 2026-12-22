@@ -105,13 +105,19 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
+/** The concepts a page uses. */
+export function conceptsOn(map: ConceptMap, pageId: string): MapNode[] {
+  const used = new Set(map.edges.filter((edge) => edge.from === pageId).map((edge) => edge.to));
+  return map.nodes.filter((node) => node.kind === "concept" && used.has(node.id));
+}
+
 /**
  * What to do next: go over a concept that was checked and not known, then open a new one, then check one already read.
  * Within each, the concept most others build on comes first, since it makes the rest easier.
  */
-export function suggestNext(map: ConceptMap): MapNode | undefined {
+export function suggestNext(from: MapNode[]): MapNode | undefined {
   const turn = (node: MapNode) => (node.check === "review" ? 0 : !node.opened ? 1 : 2);
-  return map.nodes
+  return from
     .filter((node) => node.kind === "concept" && node.check !== "known")
     .sort((a, b) => turn(a) - turn(b) || b.supports - a.supports)[0];
 }

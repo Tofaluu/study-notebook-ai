@@ -27,3 +27,17 @@ test('the map works from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: 'IEEE 754' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('an answer says where to start, and moves on once a concept is opened', async ({ page }) => {
+  await page.goto('/');
+  const path = page.getByTestId('answer-path').first();
+  const start = path.getByRole('button', { name: /^Start with/ });
+  const first = (await start.innerText()).replace('Start with', '').trim();
+  await start.click();
+  await expect(page.getByRole('button', { name: `Close ${first}` })).toBeVisible();
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(start).toBeVisible();
+  await expect(start).not.toContainText(first);
+  await path.getByRole('button', { name: 'See the map' }).click();
+  await expect(page.getByRole('button', { name: new RegExp(`^${first}, opened`) })).toBeVisible();
+});
