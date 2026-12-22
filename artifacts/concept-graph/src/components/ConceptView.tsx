@@ -4,6 +4,7 @@ import { ConceptTab } from '@/lib/db';
 import { SelectableAnswer } from './SelectableAnswer';
 import { DEMO_WAIT_MS, getDemoConcept } from '@/lib/demo';
 import { Button } from '@/components/ui/button';
+import { CheckYourself } from './CheckYourself';
 import { SourcesCited } from './SourcesCited';
 import { Reveal } from './Reveal';
 import { PenWriter } from './PenWriter';
@@ -17,9 +18,10 @@ interface ConceptViewProps {
   onUpdateTab: (updates: Partial<ConceptTab>) => void;
   onTermClick: (term: string, contextSnippet: string) => void;
   onFollowUp: (selectedText: string, question: string, answerContext: string) => void;
+  onShowMap: () => void;
 }
 
-export const ConceptView = React.memo(function ConceptView({ tab, sources, model, onUpdateTab, onTermClick, onFollowUp }: ConceptViewProps) {
+export const ConceptView = React.memo(function ConceptView({ tab, sources, model, onUpdateTab, onTermClick, onFollowUp, onShowMap }: ConceptViewProps) {
   const answer = useConceptAnswer();
   // An answer watched as it streamed in has nothing left to reveal
   const streamedRef = useRef(false);
@@ -79,6 +81,7 @@ export const ConceptView = React.memo(function ConceptView({ tab, sources, model
             <SourcesCited refs={tab.explanation.sourceRefs} />
             </Reveal>
           </article>
+          <CheckYourself tab={tab} sources={sources} model={model} onUpdateTab={onUpdateTab} onShowMap={onShowMap} />
         </div>
       </div>
     );

@@ -4,15 +4,17 @@ import {
   ExplainStudyTopicResponse,
   ExplainTechnicalConceptBody,
   ExplainTechnicalConceptResponse,
+  QuizConceptBody,
+  QuizConceptResponse,
   ExplainSelectedPassageBody,
   ExplainSelectedPassageResponse,
   type LectureSource,
 } from "@workspace/api-zod";
-import { readPartialString, type StudyStreamEvent } from "@workspace/study-core";
+import { readPartialString, readQuiz, type StudyStreamEvent } from "@workspace/study-core";
 import { DEFAULT_MODEL, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
 import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation } from "../llm/normalize";
-import { buildConceptPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
-import { selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
+import { buildConceptPrompt, buildConceptQuizPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
+import { conceptQuizSchema, selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
 import { withGroundedCitations } from "../llm/citations";
 import type { JsonSchema, ProviderAdapter, TokenUsage } from "../llm/types";
 import { gemini } from "../llm/gemini";
@@ -29,7 +31,7 @@ const router: IRouter = Router();
 
 function logStudyAccess(
   access: ExecutionAccessResult,
-  endpoint: "explain" | "concept" | "followup" | "transcribe",
+  endpoint: "explain" | "concept" | "quiz" | "followup" | "transcribe",
   model: string,
   provider: string,
 ): void {
@@ -86,16 +88,19 @@ function describeDenial(
 }
 
 interface StudyTask {
-  endpoint: "explain" | "concept" | "followup";
+  endpoint: "explain" | "concept" | "quiz" | "followup";
   /** Completes "add your own key to ..." when there is no key to use */
   action: string;
   model?: string;
   prompt: string;
   schema: JsonSchema;
   sources: LectureSource[];
-  /** Strict parse of the repaired reply */
-  parse: (explanation: object) => unknown;
+  /** Repairs, checks and strictly parses the reply; throws when there is nothing usable in it */
+  parse: (raw: unknown) => unknown;
 }
+
+const readExplanation = (raw: unknown, sources: LectureSource[]) =>
+  withGroundedCitations(normalizeExplanation(raw), sources) as object;
 
 /**
  * Runs one study question for a route. A client that accepts NDJSON gets the title and text as they are written,
@@ -173,7 +178,7 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
 
     await access.consumeQuota(usage);
 
-    const result = task.parse(withGroundedCitations(normalizeExplanation(raw), task.sources) as object);
+    const result = task.parse(raw);
     if (!streams) {
       res.json(result);
       return;
@@ -212,7 +217,7 @@ router.post("/study/explain", async (req, res) => {
     prompt: buildStudyPrompt(prompt, sources),
     schema: studyExplanationSchema,
     sources,
-    parse: (explanation) => ExplainStudyTopicResponse.parse({ ...explanation, generatedAt: new Date().toISOString() }),
+    parse: (raw) => ExplainStudyTopicResponse.parse({ ...readExplanation(raw, sources), generatedAt: new Date().toISOString() }),
   });
 });
 
@@ -231,7 +236,27 @@ router.post("/study/concepts/explain", async (req, res) => {
     prompt: buildConceptPrompt(term, context, sources),
     schema: technicalConceptSchema,
     sources,
-    parse: (explanation) => ExplainTechnicalConceptResponse.parse(explanation),
+    parse: (raw) => ExplainTechnicalConceptResponse.parse(readExplanation(raw, sources)),
+  });
+});
+
+router.post("/study/concepts/quiz", async (req, res) => {
+  const parsed = QuizConceptBody.safeParse(req.body);
+  if (!parsed.success || !parsed.data.answerMarkdown.trim()) {
+    res.status(400).json({ error: "Open a concept page before checking yourself on it." });
+    return;
+  }
+
+  const { term, answerMarkdown, sources, model } = parsed.data;
+  await answerStudyTask(req, res, {
+    endpoint: "quiz",
+    action: "check yourself",
+    model,
+    prompt: buildConceptQuizPrompt(term, answerMarkdown, sources),
+    schema: conceptQuizSchema,
+    sources,
+    // No usable question fails the parse, which reads as a bad reply
+    parse: (raw) => QuizConceptResponse.parse({ questions: readQuiz(raw).map((question) => withGroundedCitations(question, sources)) }),
   });
 });
 
@@ -250,7 +275,7 @@ router.post("/study/follow-ups/explain", async (req, res) => {
     prompt: buildFollowUpPrompt(selectedText, question, answerContext, sources),
     schema: selectedPassageSchema,
     sources,
-    parse: (explanation) => ExplainSelectedPassageResponse.parse(explanation),
+    parse: (raw) => ExplainSelectedPassageResponse.parse(readExplanation(raw, sources)),
   });
 });
 

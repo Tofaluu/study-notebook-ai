@@ -69,11 +69,13 @@ export default function Home() {
 
   const handleCreateChat = () => {
     trackEvent('notebook_create');
+    setView('pages');
     createChat();
   };
 
   const handleOpenDemo = () => {
     trackEvent('demo_open');
+    setView('pages');
     openDemo();
   };
 
@@ -260,6 +262,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
             sources={chat.sources}
             model={tab.model ?? selectedModel}
             onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
+            onShowMap={() => setView('map')}
             onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
             onFollowUp={(selectedText, question, answerContext) =>
               handleFollowUp(chat.id, selectedText, question, answerContext, tab.parentId || tab.id)

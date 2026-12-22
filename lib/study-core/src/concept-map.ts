@@ -1,3 +1,4 @@
+import type { CheckResult } from "./quiz";
 export interface MapPage {
   /** The answer, follow-up or concept page this came from */
   id: string;
@@ -10,6 +11,8 @@ export interface MapPage {
   openedFrom?: string;
   /** False for a page that exists but hasn't been opened; its links are known, so they are drawn too */
   opened?: boolean;
+  /** How the reader's check of this page went */
+  check?: CheckResult;
 }
 
 export interface MapNode {
@@ -18,6 +21,7 @@ export interface MapNode {
   label: string;
   definition?: string;
   opened: boolean;
+  check?: CheckResult;
   /** The page to go to, when there is one already */
   pageId?: string;
   /** How many other concepts build on this one */
@@ -63,6 +67,7 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
       label: page.kind === "concept" ? (page.term ?? page.title) : page.title,
       definition: page.kind === "concept" ? firstSentence(page.text) : undefined,
       opened,
+      check: page.check,
       pageId: opened ? page.id : undefined,
       supports: 0,
     });
@@ -100,11 +105,15 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-/** The unopened concept the most others build on: the one that makes the rest easier. */
+/**
+ * What to do next: go over a concept that was checked and not known, then open a new one, then check one already read.
+ * Within each, the concept most others build on comes first, since it makes the rest easier.
+ */
 export function suggestNext(map: ConceptMap): MapNode | undefined {
+  const turn = (node: MapNode) => (node.check === "review" ? 0 : !node.opened ? 1 : 2);
   return map.nodes
-    .filter((node) => node.kind === "concept" && !node.opened)
-    .sort((a, b) => b.supports - a.supports)[0];
+    .filter((node) => node.kind === "concept" && node.check !== "known")
+    .sort((a, b) => turn(a) - turn(b) || b.supports - a.supports)[0];
 }
 
 export interface Box {
@@ -217,6 +226,33 @@ export function layoutMap(
     }
   }
   return { boxes, path };
+}
+
+/** The straight up-and-down stretches a line takes to get down past the rows between two boxes without touching them. */
+export function gapsBetween(boxes: Iterable<Box>, from: Box, to: Box): Array<{ x: number; top: number; bottom: number }> {
+  const start = from.y + from.height / 2;
+  const end = to.y - to.height / 2;
+  const rows = new Map<number, Box[]>();
+  for (const box of boxes) {
+    if (box.y - box.height / 2 > start && box.y + box.height / 2 < end) rows.set(box.y, [...(rows.get(box.y) ?? []), box]);
+  }
+
+  let x = from.x;
+  let y = start;
+  return [...rows.entries()].sort(([a], [b]) => a - b).map(([rowY, row]) => {
+    row.sort((a, b) => a.x - b.x);
+    const left = (box: Box) => box.x - box.width / 2;
+    const right = (box: Box) => box.x + box.width / 2;
+    const openings = row.slice(1).map((box, i) => (right(row[i]) + left(box)) / 2);
+    const clear = GAP_X / 2;
+    // Outside the row there is all the room there is, so the line can keep to its own way there
+    const wanted = x + ((to.x - x) * (rowY - y)) / (end - y);
+    openings.push(Math.min(wanted, left(row[0]) - clear), Math.max(wanted, right(row[row.length - 1]) + clear));
+    x = openings.reduce((best, at) => (Math.abs(at - wanted) < Math.abs(best - wanted) ? at : best));
+    const reach = Math.max(...row.map((box) => box.height)) / 2;
+    y = rowY + reach;
+    return { x, top: rowY - reach, bottom: y };
+  });
 }
 
 /** Where a line from the middle of a box towards a point leaves the box. */

@@ -98,6 +98,30 @@ export interface TechnicalConceptExplanation {
   sourceRefs: PageReference[];
 }
 
+export interface ConceptQuizInput {
+  term: string;
+  /**
+     * The concept page the student has just read.
+     * @maxLength 20000
+     */
+  answerMarkdown: string;
+  model?: StudyModel;
+  sources: LectureSource[];
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+  answerIndex: number;
+  explanation: string;
+  sourceRefs: PageReference[];
+}
+
+export interface ConceptQuiz {
+  /** @minItems 1 */
+  questions: QuizQuestion[];
+}
+
 export interface SelectedPassageInput {
   /**
      * @minLength 1

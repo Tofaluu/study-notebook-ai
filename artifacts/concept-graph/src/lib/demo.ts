@@ -42,7 +42,7 @@ export const DEMO_SOURCE: LectureSource = {
   pages: DEMO_PAGES,
 };
 
-function cite(pageNumber: number, excerpt: string): PageReference {
+export function cite(pageNumber: number, excerpt: string): PageReference {
   const page = DEMO_PAGES.find((candidate) => candidate.pageNumber === pageNumber);
   return {
     sourceId: DEMO_SOURCE_ID,

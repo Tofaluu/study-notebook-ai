@@ -94,6 +94,52 @@ export const ExplainTechnicalConceptResponse = zod.object({
 
 
 /**
+ * @summary Write a few questions that check one concept
+ */
+export const quizConceptBodyAnswerMarkdownMax = 20000;
+
+
+
+export const QuizConceptBody = zod.object({
+  "term": zod.string(),
+  "answerMarkdown": zod.string().max(quizConceptBodyAnswerMarkdownMax).describe('The concept page the student has just read.'),
+  "model": zod.enum(['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
+  "sources": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "type": zod.enum(['pdf', 'image']).optional(),
+  "base64Data": zod.string().optional(),
+  "mimeType": zod.string().optional(),
+  "text": zod.string(),
+  "pageCount": zod.number().int(),
+  "pages": zod.array(zod.object({
+  "pageNumber": zod.number().int(),
+  "text": zod.string()
+}))
+}))
+})
+
+
+
+
+export const QuizConceptResponse = zod.object({
+  "questions": zod.array(zod.object({
+  "question": zod.string(),
+  "options": zod.array(zod.string()),
+  "answerIndex": zod.number().int(),
+  "explanation": zod.string(),
+  "sourceRefs": zod.array(zod.object({
+  "sourceId": zod.string(),
+  "sourceName": zod.string(),
+  "pageNumber": zod.number().int(),
+  "excerpt": zod.string(),
+  "verified": zod.boolean().optional().describe('Set by the server. True when the excerpt was found on the cited page.')
+}))
+})).min(1)
+})
+
+
+/**
  * @summary Answer a question about a selected passage
  */
 export const explainSelectedPassageBodySelectedTextMax = 3000;

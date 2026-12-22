@@ -58,6 +58,29 @@ export const selectedPassageSchema: JsonSchema = {
   ...studyExplanationSchema,
 };
 
+export const conceptQuizSchema: JsonSchema = {
+  type: "object",
+  properties: {
+    questions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          correctOption: { type: "string" },
+          wrongOptions: { type: "array", items: { type: "string" } },
+          explanation: { type: "string" },
+          sourceRefs: { type: "array", items: pageReferenceSchema },
+        },
+        required: ["question", "correctOption", "wrongOptions", "explanation", "sourceRefs"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["questions"],
+  additionalProperties: false,
+};
+
 export const voiceActionSchema: JsonSchema = {
   type: "object",
   properties: {
