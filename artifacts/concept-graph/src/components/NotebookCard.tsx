@@ -18,12 +18,14 @@ interface NotebookCardProps {
   onDelete: () => void;
   onTermClick: (term: string, contextSnippet: string) => void;
   onFollowUp: (selectedText: string, question: string, answerContext: string) => void;
+  /** Shown between an answer's title and its text */
+  path?: React.ReactNode;
   /** Wraps an answer's text, for its entrance */
   wrapAnswer: (answer: React.ReactNode) => React.ReactNode;
 }
 
 /** One card of the notebook, which can be edited, pinned, hidden from the reader or deleted. */
-export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, onTermClick, onFollowUp, wrapAnswer }: NotebookCardProps) {
+export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, onTermClick, onFollowUp, path, wrapAnswer }: NotebookCardProps) {
   const [isEditing, setIsEditing] = useState(startsEditing);
   const isNote = item.type === 'note';
   const title = isNote ? item.noteTitle || 'Personal note' : item.explanation!.title;
@@ -77,13 +79,16 @@ export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, 
             <SelectableAnswer
               title={title}
               header={
-                <div className="mb-6 flex items-start justify-between gap-4 border-b border-border/50 pb-4">
-                  <div className="min-w-0">
-                    <h2 className="font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">{title}</h2>
-                    {labelLine}
+                <>
+                  <div className="mb-6 flex items-start justify-between gap-4 border-b border-border/50 pb-4">
+                    <div className="min-w-0">
+                      <h2 className="font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">{title}</h2>
+                      {labelLine}
+                    </div>
+                    {actions}
                   </div>
-                  {actions}
-                </div>
+                  {path}
+                </>
               }
               content={item.explanation!.answerMarkdown}
               terms={item.explanation!.terms}

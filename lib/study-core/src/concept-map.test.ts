@@ -34,7 +34,7 @@ describe("buildConceptMap", () => {
   });
 
   it("suggests the unopened concept that most others need", () => {
-    expect(suggestNext(map)?.label).toBe("rounding error");
+    expect(suggestNext(map.nodes)?.label).toBe("rounding error");
   });
 });
 
@@ -90,7 +90,7 @@ it("edgeOfBox stops lines at the border", () => {
 
 it("suggestNext goes over weak concepts first, then new ones, then unchecked ones, and is done when all are known", () => {
   const page = (id: string, over: object) => ({ id, kind: "concept" as const, title: id, term: id, links: [], ...over });
-  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => suggestNext(buildConceptMap(pages))?.label;
+  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => suggestNext(buildConceptMap(pages).nodes)?.label;
   const [read, unopened, weak, known] = [page("read", {}), page("new", { opened: false }), page("weak", { check: "review" }), page("known", { check: "known" })];
   expect(next(read, unopened, weak, known)).toBe("weak");
   expect(next(read, unopened, known)).toBe("new");

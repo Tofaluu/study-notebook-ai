@@ -255,6 +255,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
               setSources(chat.id, [...chat.sources, ...sources]);
             }}
             onOpenDemo={handleOpenDemo}
+            onShowMap={() => setView('map')}
           />
         </div>
       );
