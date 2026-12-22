@@ -177,9 +177,9 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
       ...(streams ? { onPartial: forward } : {}),
     });
 
-    await access.consumeQuota(usage);
-
+    // A reply with nothing usable in it throws here, before it can cost a question
     const result = task.parse(raw);
+    await access.consumeQuota(usage);
     if (!streams) {
       res.json(result);
       return;
@@ -212,12 +212,12 @@ router.post("/study/explain", async (req, res) => {
     return;
   }
 
-  const { prompt, sources, model } = parsed.data;
+  const { prompt, sources, model, history } = parsed.data;
   await answerStudyTask(req, res, {
     endpoint: "explain",
     action: "start using the Study Notebook",
     model,
-    prompt: buildStudyPrompt(prompt, sources),
+    prompt: buildStudyPrompt(prompt, sources, history),
     schema: studyExplanationSchema,
     sources,
     parse: (raw) => ExplainStudyTopicResponse.parse({ ...readExplanation(raw, sources), generatedAt: new Date().toISOString() }),
