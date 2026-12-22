@@ -55,7 +55,11 @@ export function locateQuote(text: string, quote: string): { start: number; end: 
     if (first === -1) first = found;
     from = found + piece.length;
   }
-  return { start: page.at[first], end: page.at[from - 1] + 1 };
+
+  // Matching ignored punctuation, so take back the quote's own closing marks
+  const end = page.at[from - 1] + 1;
+  const closing = /[^\p{L}\p{N}]*$/u.exec(quote.trim())![0];
+  return { start: page.at[first], end: text.startsWith(closing, end) ? end + closing.length : end };
 }
 
 /**
