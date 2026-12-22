@@ -1,5 +1,6 @@
 export type CustomFetchOptions = RequestInit & {
-  responseType?: "json" | "text" | "blob" | "auto";
+  /** "response" hands back the raw Response, for reading a stream */
+  responseType?: "json" | "text" | "blob" | "auto" | "response";
 };
 
 export type ErrorType<T = unknown> = ApiError<T>;
@@ -483,6 +484,16 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
+  /** A question refused for its plan opens Plan & Usage, where it can be sorted out */
+  const fail = (errorData: unknown): never => {
+    const code = getStringField(errorData, "code");
+    if (typeof window !== "undefined" && (code === "quota_exceeded" || code === "pro_model_required")) {
+      const notice = getStringField(errorData, "title");
+      window.dispatchEvent(new CustomEvent("open-settings", { detail: { tab: "plan", notice } }));
+    }
+    throw new ApiError(response, errorData, requestInfo);
+  };
+
   let response = await fetch(input, { ...init, method, headers });
 
   if (!response.ok) {
@@ -495,28 +506,18 @@ export async function customFetch<T = unknown>(
       response = await fetch(input, { ...init, method, headers });
       if (!response.ok) {
         errorData = await parseErrorBody(response, method);
-        throw new ApiError(response, errorData, requestInfo);
+        fail(errorData);
       }
     } else {
-      throw new ApiError(response, errorData, requestInfo);
+      fail(errorData);
     }
   }
+
+  if (responseType === "response") return response as T;
 
   const parsed = (await parseSuccessBody(response, responseType, requestInfo)) as T;
   if (typeof window !== "undefined" && method === "POST" && requestInfo.url.includes("/study/")) {
     window.dispatchEvent(new CustomEvent("billing-updated"));
-    const title = getStringField(parsed, "title");
-    if (
-      title === "Free Limit Reached" ||
-      title === "Monthly Pro Limit Reached" ||
-      title === "Pro Plan or API Key Required"
-    ) {
-      window.dispatchEvent(
-        new CustomEvent("open-settings", {
-          detail: { tab: "plan", notice: title },
-        }),
-      );
-    }
   }
   return parsed;
 }

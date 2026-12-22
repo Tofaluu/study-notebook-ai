@@ -149,8 +149,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
       body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
     });
 
-    const explainBody = (await explainRes.json()) as { title: string };
-    expect(explainBody.title).toBe("Unable to Complete Request");
+    expect(explainRes.status).toBe(500);
 
     const statusRes = await realFetch(`${baseUrl}/api/billing/status`, { headers: authHeader });
     const statusBody = (await statusRes.json()) as { queriesUsed: number };
@@ -167,10 +166,10 @@ describe("Billing & Subscription Quota Pipeline", () => {
       headers: { "Content-Type": "application/json", ...authHeader },
       body: JSON.stringify({ prompt: "Explain dynamic programming", sources: [], model: "gpt-6-luna" }),
     });
-    const gatedBody = (await gatedRes.json()) as { title: string; answerMarkdown: string };
+    const gatedBody = (await gatedRes.json()) as { title: string; error: string };
     expect(gatedBody.title).toBe("Pro Plan or API Key Required");
-    expect(gatedBody.answerMarkdown).toContain("Plan & Usage");
-    expect(gatedBody.answerMarkdown).toContain("API Key Settings");
+    expect(gatedBody.error).toContain("Plan & Usage");
+    expect(gatedBody.error).toContain("API Key Settings");
 
     // 2. Same Free user supplies their own x-openai-api-key (BYOK) -> allowed with 0 quota used
     mockProvider({
@@ -219,9 +218,9 @@ describe("Billing & Subscription Quota Pipeline", () => {
       headers: { "Content-Type": "application/json", ...authHeader },
       body: JSON.stringify({ prompt: "16th question", sources: [], model: "gemini-3.8-flash" }),
     });
-    const limitBody = (await limitRes.json()) as { title: string; answerMarkdown: string };
+    const limitBody = (await limitRes.json()) as { title: string; error: string };
     expect(limitBody.title).toBe("Free Limit Reached");
-    expect(limitBody.answerMarkdown).toContain("Plan & Usage");
+    expect(limitBody.error).toContain("Plan & Usage");
 
     // Upgrade via Demo Checkout (when Stripe env vars are not set)
     const checkoutRes = await realFetch(`${baseUrl}/api/billing/checkout`, {
@@ -281,9 +280,9 @@ describe("Billing & Subscription Quota Pipeline", () => {
       headers: { "Content-Type": "application/json", ...authHeader },
       body: JSON.stringify({ prompt: "Over $10 budget", sources: [], model: "gpt-6-luna" }),
     });
-    const proCapBody = (await proCapRes.json()) as { title: string; answerMarkdown: string };
+    const proCapBody = (await proCapRes.json()) as { title: string; error: string };
     expect(proCapBody.title).toBe("Monthly Pro Limit Reached");
-    expect(proCapBody.answerMarkdown).toContain("100%");
+    expect(proCapBody.error).toContain("100%");
   });
 
   it("verifies Stripe webhook HMAC-SHA256 signatures, blocks replays/tampering, and processes events idempotently", async () => {

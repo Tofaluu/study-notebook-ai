@@ -1,4 +1,5 @@
 import type { LectureSource } from "@workspace/api-zod";
+import { repairEscapedNewlines } from "@workspace/study-core";
 import type { ImageInput, JsonSchema } from "./types";
 
 export const MAX_SOURCE_CHARS = 180_000;
@@ -11,6 +12,11 @@ function isObject(value: unknown): value is JsonObject {
 
 export function stripDataUrlPrefix(data: string): string {
   return data.includes(",") ? data.split(",")[1] : data;
+}
+
+/** Shapes a reply that ignored the requested format and just answered in prose. */
+export function wrapPlainAnswer(answerMarkdown: string): string {
+  return JSON.stringify({ title: "Response", answerMarkdown, terms: [], sourceRefs: [] });
 }
 
 export function stripAdditionalProperties(schema: unknown): unknown {
@@ -53,12 +59,7 @@ export function normalizeExplanation(raw: unknown): unknown {
   if (typeof raw.answerMarkdown !== "string") {
     raw.answerMarkdown = "No explanation provided.";
   } else {
-    // Repair double-escaped newlines (e.g. Gemini Flash escaping '\n' inside JSON strings)
-    if (raw.answerMarkdown.includes("\\n") && !raw.answerMarkdown.includes("\n")) {
-      raw.answerMarkdown = raw.answerMarkdown.replace(/\\n/g, "\n");
-    } else if (raw.answerMarkdown.includes("\\n\\n")) {
-      raw.answerMarkdown = raw.answerMarkdown.replace(/\\n\\n/g, "\n\n");
-    }
+    raw.answerMarkdown = repairEscapedNewlines(raw.answerMarkdown);
   }
 
   return raw;
@@ -108,6 +109,25 @@ function redactSecrets(text: string): string {
     .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, "[redacted]")
     .replace(/\bsk-(?:ant-|proj-)?[0-9A-Za-z_-]{16,}\b/g, "[redacted]")
     .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, "$1[redacted]");
+}
+
+export type FailureCode = "invalid_key" | "rate_limited" | "bad_reply" | "timed_out" | "provider_error";
+
+/**
+ * Sorts a failed request into a status and a message the reader can act on. Everything unexpected is a 500: the
+ * client reads 502-504 as the host waking from sleep and would silently send the question again.
+ */
+export function describeFailure(error: unknown): { status: number; code: FailureCode; error: string } {
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return { status: 500, code: "timed_out", error: "The model took too long to answer. Try again, or pick a faster model." };
+  }
+  if (error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError")) {
+    return { status: 500, code: "bad_reply", error: "The model’s reply was cut off or malformed. Try again." };
+  }
+  const message = getErrorMessage(error);
+  if (message.startsWith("The provided API key")) return { status: 401, code: "invalid_key", error: message };
+  if (message.startsWith("Quota or rate limit")) return { status: 429, code: "rate_limited", error: message };
+  return { status: 500, code: "provider_error", error: message };
 }
 
 export function getErrorMessage(error: unknown): string {

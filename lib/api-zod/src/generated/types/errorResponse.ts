@@ -8,4 +8,7 @@
 
 export interface ErrorResponse {
   error: string;
+  /** What went wrong, such as missing_key, invalid_key, quota_exceeded, rate_limited or bad_reply. */
+  code?: string;
+  title?: string;
 }

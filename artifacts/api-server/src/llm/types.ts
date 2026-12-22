@@ -19,6 +19,9 @@ export interface StructuredRequest {
   apiKey: string;
   images: ImageInput[];
   onUsage?: (usage: TokenUsage) => void;
+  /** When set, the reply is streamed and this is called with all the JSON text received so far. */
+  onPartial?: (json: string) => void;
+  signal?: AbortSignal;
 }
 
 export interface ProviderRequest {
@@ -40,6 +43,12 @@ export interface ProviderAdapter {
   buildRequest(request: StructuredRequest): ProviderRequest;
   /** Returns the JSON text of the structured response, or undefined if empty. */
   extractText(payload: unknown): string | undefined;
+  /** Turns a request into its streaming form. */
+  toStreaming(request: ProviderRequest): ProviderRequest;
+  /** Returns the JSON text one stream event adds, or undefined when it adds none. Throws on an error event. */
+  extractDelta(event: unknown): string | undefined;
+  /** Returns prose written outside the structured reply, for models that can ignore the format. */
+  extractPlainDelta?(event: unknown): string | undefined;
   /** Extracts input/output token counts from the provider's response payload when present. */
   extractUsage?(payload: unknown): TokenUsage | undefined;
 }

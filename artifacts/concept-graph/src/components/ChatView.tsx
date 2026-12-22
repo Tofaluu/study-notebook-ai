@@ -1,5 +1,5 @@
 import React, { useRef, useLayoutEffect, useCallback, useEffect } from 'react';
-import { useExplainStudyTopic, type StudyModel } from '@workspace/api-client-react';
+import type { StudyModel } from '@workspace/api-client-react';
 import { Chat, HistoryItem } from '@/lib/db';
 import { SelectableAnswer } from './SelectableAnswer';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -26,6 +26,8 @@ import { VoiceBannerDock } from './VoiceBanner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
+import { useStudyAnswer } from '@/hooks/use-study-stream';
+import { FailureActions, failureMessage, StreamingAnswer } from './StreamingAnswer';
 
 interface ChatViewProps {
   chat: Chat;
@@ -57,8 +59,11 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   const [editorMode, setEditorMode] = React.useState<'write' | 'preview'>('write');
   const [openMenuItemId, setOpenMenuItemId] = React.useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const explainMutation = useExplainStudyTopic();
-  const cancelTokenRef = useRef(0);
+  const answer = useStudyAnswer();
+  // Set while the question being answered is the one that named the notebook, so stopping it can undo that
+  const namedByPendingRef = useRef(false);
+  // Answers that were watched as they streamed in have nothing left to reveal
+  const streamedRef = useRef(new Set<string>());
   const pendingUserMsgIdRef = useRef<string | null>(null);
   const pendingPromptTextRef = useRef<string>('');
   const isDemo = chat.sources.some(source => source.id === DEMO_SOURCE_ID);
@@ -66,31 +71,34 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   const openedAtRef = useRef(Date.now());
   const enters = (item: HistoryItem) => item.timestamp > openedAtRef.current;
 
-  const handleCancel = () => {
-    cancelTokenRef.current += 1;
-    explainMutation.reset();
-
+  /** Takes the pending question back out of the notebook and returns its text to the composer */
+  const withdrawQuestion = () => {
     if (pendingUserMsgIdRef.current && onRemoveHistory) {
       onRemoveHistory(pendingUserMsgIdRef.current);
-      if (pendingPromptTextRef.current) {
-        // Don't overwrite something typed since
-        const restored = pendingPromptTextRef.current;
-        setPrompt((current) => current || restored);
-      }
+      const restored = pendingPromptTextRef.current;
+      // Don't overwrite something typed since
+      if (restored) setPrompt((current) => current || restored);
+      if (namedByPendingRef.current) onRename('New Session');
     }
     pendingUserMsgIdRef.current = null;
     pendingPromptTextRef.current = '';
+    namedByPendingRef.current = false;
+  };
+
+  const handleCancel = () => {
+    answer.stop();
+    withdrawQuestion();
   };
 
   React.useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && explainMutation.isPending) {
+      if (e.key === 'Escape' && answer.isPending) {
         handleCancel();
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [explainMutation.isPending]);
+  }, [answer.isPending]);
 
   useLayoutEffect(() => {
     const scrollContainer = scrollContainerRef.current;
@@ -264,39 +272,47 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
     }
   };
 
-  const runExplain = (variables: Parameters<typeof explainMutation.mutate>[0]) => {
-    const currentToken = cancelTokenRef.current;
-    explainMutation.mutate(variables, {
-      onSuccess: (data) => {
-        if (currentToken !== cancelTokenRef.current) return;
-        const isBillingBlocked =
-          data.title === 'Free Limit Reached' ||
-          data.title === 'Monthly Pro Limit Reached' ||
-          data.title === 'Pro Plan or API Key Required';
-        if (isBillingBlocked && pendingUserMsgIdRef.current && onRemoveHistory) {
-          onRemoveHistory(pendingUserMsgIdRef.current);
-          const restored = pendingPromptTextRef.current;
-          if (restored) setPrompt((current) => current || restored);
-          pendingUserMsgIdRef.current = null;
-          pendingPromptTextRef.current = '';
-          return;
-        }
+  /** Asks a question already in the notebook, given what came before it */
+  const askAbout = (question: HistoryItem, before: HistoryItem[]) => {
+    pendingUserMsgIdRef.current = question.id;
+    pendingPromptTextRef.current = question.content;
+
+    // The last two turns are enough to follow up on
+    const historyContext = before
+      .slice(-4)
+      .map(item => `${item.type === 'user' ? 'User' : 'AI'}: ${item.type === 'user' ? item.content : item.explanation?.answerMarkdown || ''}`)
+      .join('\n\n');
+    const prompt = historyContext
+      ? `PREVIOUS CHAT HISTORY FOR CONTEXT:\n${historyContext}\n\nCURRENT QUESTION:\n${question.content}`
+      : question.content;
+
+    void answer.start({ prompt, model, sources: chat.sources }, {
+      success: (data) => {
         pendingUserMsgIdRef.current = null;
         pendingPromptTextRef.current = '';
-        onAddHistory([{
-          id: crypto.randomUUID(),
-          type: 'ai',
-          content: data.title,
-          explanation: data,
-          timestamp: Date.now()
-        }]);
-      }
+        namedByPendingRef.current = false;
+        const id = crypto.randomUUID();
+        streamedRef.current.add(id);
+        onAddHistory([{ id, type: 'ai', content: data.title, explanation: data, timestamp: Date.now() }]);
+      },
+      failure: ({ code }) => {
+        // Settings has opened on the plan; the question goes back to the composer for afterwards
+        if (code === 'quota_exceeded' || code === 'pro_model_required') {
+          answer.stop();
+          withdrawQuestion();
+        }
+      },
     });
   };
 
+  // A question with no answer after it: its request failed, or the page was closed before it finished
+  const lastItem = chat.history[chat.history.length - 1];
+  const unanswered = lastItem?.type === 'user' && !answer.isPending ? lastItem : null;
+  const retryUnanswered = () => unanswered && askAbout(unanswered, chat.history.slice(0, -1));
+
   // A spoken question leaves the textarea alone, so a draft being typed isn't wiped
   const submitQuestion = useCallback((questionText: string, spoken = false) => {
-    if (explainMutation.isPending) return;
+    if (answer.isPending) return;
     const isDefaultPrompt = !questionText.trim() && chat.sources.length > 0;
     if (!questionText.trim() && chat.sources.length === 0) return;
 
@@ -309,29 +325,17 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
       timestamp: Date.now()
     };
 
-    pendingUserMsgIdRef.current = userMessage.id;
-    pendingPromptTextRef.current = questionText.trim() || actualPrompt;
-
     onAddHistory([userMessage]);
     if (chat.history.length === 0 && chat.title === 'New Session') {
       const trimmed = actualPrompt.trim();
       const firstLine = trimmed.split('\n')[0];
       const title = firstLine.length > 50 ? `${firstLine.slice(0, 50).trim()}...` : firstLine;
       onRename(title || 'Untitled Session');
+      namedByPendingRef.current = true;
     }
 
-    // Build chat context from the last 4 messages (2 turns)
-    const recentHistory = chat.history.slice(-4);
-    const historyContext = recentHistory
-      .map(item => `${item.type === 'user' ? 'User' : 'AI'}: ${item.type === 'user' ? item.content : item.explanation?.answerMarkdown || ''}`)
-      .join('\n\n');
-      
-    const fullPrompt = historyContext 
-      ? `PREVIOUS CHAT HISTORY FOR CONTEXT:\n${historyContext}\n\nCURRENT QUESTION:\n${actualPrompt}`
-      : actualPrompt;
-
     if (!spoken) setPrompt('');
-    runExplain({ data: { prompt: fullPrompt, model, sources: chat.sources } });
+    askAbout(userMessage, chat.history);
 
     setTimeout(() => {
       if (scrollContainerRef.current) {
@@ -341,7 +345,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
         });
       }
     }, 50);
-  }, [chat.history, chat.sources, chat.title, explainMutation.isPending, model, onAddHistory, onRename]);
+  }, [chat.history, chat.sources, chat.title, answer.isPending, model, onAddHistory, onRename]);
 
   // Questions asked by voice arrive from the page-level listener, so they work whichever tab was active when asked
   const submitQuestionRef = useRef(submitQuestion);
@@ -364,7 +368,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
       e.preventDefault();
       handleSubmit();
     }
-    if (e.key === 'Escape' && explainMutation.isPending) {
+    if (e.key === 'Escape' && answer.isPending) {
       e.preventDefault();
       handleCancel();
     }
@@ -400,7 +404,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                   <div className="rounded-xl border border-border/60 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card">
                     <h3 className="text-sm font-semibold text-foreground mb-1">Highlight &amp; ask follow-up</h3>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      Select any text passage and click it to ask a targeted question about that specific section.
+                      Select any passage, then choose Ask about this.
                     </p>
                   </div>
                 </div>
@@ -739,7 +743,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                           /* The card is there at once and its text comes in, once per page load. A new answer and the
                              demo, which opens at the top, write themselves in; a saved notebook opens at its latest
                              answer, so its text fades in instead. */
-                          <Reveal once={item.id} effect={enters(item) || isDemo ? undefined : 'animate-in fade-in duration-500 ease-out'}>
+                          <Reveal once={item.id} play={!streamedRef.current.has(item.id)} effect={enters(item) || isDemo ? undefined : 'animate-in fade-in duration-500 ease-out'}>
                           <SelectableAnswer
                             title={item.explanation.title}
                             header={
@@ -850,34 +854,29 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
             </>
           )}
 
-          {explainMutation.isPending && (
+          {answer.isPending && answer.partial?.answerMarkdown && <StreamingAnswer partial={answer.partial} />}
+
+          {answer.isPending && !answer.partial?.answerMarkdown && (
             <div className="flex w-full justify-start" role="status">
               <div className="flex items-center gap-3 rounded-2xl rounded-bl-sm bg-muted px-5 py-4 text-muted-foreground animate-in fade-in duration-300 ease-out">
                 <PenWriter variant="line" className="shrink-0" />
-                {chat.sources.length > 0
-                  ? 'Reading your materials and writing an answer…'
-                  : 'Writing an answer…'}
+                {chat.sources.length > 0 ? 'Reading your materials…' : 'Thinking…'}
               </div>
             </div>
           )}
 
-          {explainMutation.isError && (
-            <div role="alert" className="rounded-xl border border-destructive/40 px-5 py-4 text-sm animate-in fade-in duration-200 ease-out">
-              <p className="font-semibold text-foreground">The answer didn’t come through.</p>
-              <p className="mt-1 text-muted-foreground">
-                {explainMutation.error instanceof Error && explainMutation.error.message
-                  ? explainMutation.error.message
-                  : 'The server didn’t respond. Check your connection and try again.'}
+          {unanswered && (
+            <div role="alert" className="rounded-xl border border-border px-5 py-4 text-sm animate-in fade-in duration-200 ease-out">
+              <p className="font-semibold text-foreground">
+                {answer.failure?.code === 'missing_key' ? 'You need access to ask your own questions' : answer.failure ? 'The answer didn’t come through' : 'This question has no answer yet'}
               </p>
-              <div className="mt-3 flex gap-2">
-                {explainMutation.variables && (
-                  <Button size="sm" variant="outline" onClick={() => runExplain(explainMutation.variables!)}>
-                    Try again
+              {answer.failure && <p className="mt-1 text-muted-foreground">{failureMessage(answer.failure)}</p>}
+              <div className="mt-3">
+                <FailureActions failure={answer.failure} onRetry={retryUnanswered}>
+                  <Button size="sm" variant="ghost" onClick={() => { answer.stop(); onRemoveHistory?.(unanswered.id); }}>
+                    Delete question
                   </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => explainMutation.reset()}>
-                  Dismiss
-                </Button>
+                </FailureActions>
               </div>
             </div>
           )}
@@ -920,7 +919,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
               <Mic className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </Button>
           )}
-          {explainMutation.isPending ? (
+          {answer.isPending ? (
             <Button size="icon" variant="outline" aria-label="Stop generating (Escape)" title="Stop (Esc)" className="h-[52px] w-[52px] shrink-0 rounded-lg border-border/80 bg-background" onClick={handleCancel}>
               <Square className="h-4 w-4 fill-current" aria-hidden="true" />
             </Button>

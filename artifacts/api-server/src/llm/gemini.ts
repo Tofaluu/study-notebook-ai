@@ -45,6 +45,16 @@ export const gemini: ProviderAdapter = {
     return (payload as GenerateContentResponse).candidates?.[0]?.content?.parts?.[0]?.text;
   },
 
+  toStreaming({ url, headers, body }) {
+    return { url: `${url.replace(":generateContent", ":streamGenerateContent")}?alt=sse`, headers, body };
+  },
+
+  extractDelta(event) {
+    const { error, candidates } = event as GenerateContentResponse & { error?: { message?: string } };
+    if (error) throw new Error(`Gemini API Error: ${error.message}`);
+    return candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") || undefined;
+  },
+
   extractUsage(payload) {
     const meta = (payload as GenerateContentResponse).usageMetadata;
     if (!meta) return undefined;
