@@ -5,6 +5,7 @@ import remarkMath from 'remark-math';
 import remarkGfm from 'remark-gfm';
 import 'katex/dist/katex.min.css';
 import { repairEscapedNewlines } from '@workspace/study-core';
+import { slugifyHeading } from '@/lib/slug';
 import type { ExplainableTerm } from '@workspace/api-client-react';
 
 interface MarkdownRendererProps {
@@ -22,14 +23,6 @@ function extractPlainText(node: React.ReactNode): string {
     return extractPlainText(node.props.children);
   }
   return '';
-}
-
-export function slugifyHeading(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[`*_~[\]()]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
 }
 
 // The missing-key, bad-key, and quota messages point here; these phrases open settings the way a concept term opens its page
