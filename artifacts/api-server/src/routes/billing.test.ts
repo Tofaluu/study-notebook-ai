@@ -187,6 +187,28 @@ describe("Billing & Subscription Quota Pipeline", () => {
     expect(statuses.sort()).toEqual([200, 200, 402, 402, 402]);
   });
 
+  it("counts Pro questions in progress toward the monthly budget", async () => {
+    process.env.GEMINI_API_KEY = "server-gemini-key";
+    const reply = { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "Heaps", answerMarkdown: "A heap is a tree." }) }] } }] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      // Long enough for the others to arrive while this one is being answered
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return Response.json(reply);
+    });
+    const userId = "user-pro-parallel";
+    // Room for one full question and a bit
+    await updateSubscription(userId, { plan: "pro", budgetLimitMicros: 1_000_000, budgetUsedMicros: 1_000_000 - 10_000 });
+    const ask = () =>
+      realFetch(`${baseUrl}/api/study/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer test-user:${userId}:pro@test.com` },
+        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+      });
+
+    const statuses = (await Promise.all([ask(), ask(), ask(), ask()])).map((response) => response.status);
+    expect(statuses.sort()).toEqual([200, 200, 402, 402]);
+  });
+
   it("gates Pro-only models on the Free tier unless a BYOK key is provided", async () => {
     process.env.OPENAI_API_KEY = "server-openai-key";
     const authHeader = { Authorization: "Bearer test-user:user-free-gate:free@test.com" };
