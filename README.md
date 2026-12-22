@@ -89,16 +89,12 @@ flowchart LR
 
 ### Design decisions
 
-- **One OpenAPI spec is the source of truth.** [`lib/api-spec/openapi.yaml`](lib/api-spec/openapi.yaml) generates both the types and endpoints the frontend uses and the Zod schemas the server validates with, so client and server can't drift apart.
-- **A provider adapter per vendor.** Each vendor enforces structured output differently: OpenAI uses `json_schema` with `strict: true`, Anthropic uses a tool whose `input_schema` is the response schema (with a fallback when the model answers in plain text), and Gemini uses a `responseSchema` (which rejects `additionalProperties`, so it is stripped). Each adapter in [`artifacts/api-server/src/llm`](artifacts/api-server/src/llm) implements the same `buildRequest` / `extractText` interface, so adding a provider doesn't touch the routes.
-- **Streaming structured output.** Each provider streams JSON in its own event format. The adapters reduce all three to one growing string, the server reads the unfinished `answerMarkdown` field out of it and forwards the text as NDJSON, and the finished object is still repaired, checked and validated before it is saved. Stopping an answer cancels the provider request too.
-- **Failures are never answers.** A refused or failed question returns a real status and a code (`missing_key`, `rate_limited`, `bad_reply`…). The question stays in the notebook with a way to fix it, even after a reload.
-- **Repair, then validate.** Models occasionally drift from the requested shape, for example by returning a string instead of an array or echoing the schema itself. [`normalizeExplanation`](artifacts/api-server/src/llm/normalize.ts) repairs the known failure modes before a strict Zod parse.
 - **The page is the unit of citation.** Text is extracted per page in the browser and sent as `[SOURCE id | name | PAGE n]` blocks within a 180k-character budget, and every citation in the reply is checked against that text: sources and pages that don't exist are dropped, a real quote filed under the wrong page is moved to the right one, and a quote found nowhere is labelled as inexact.
-- **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured above](#does-the-grounding-work)).
-- **Edits aren't lost.** Cloud saves run one at a time, and a notebook counts as saved only once the database accepts it. Failed saves are retried with the newest version, and guest notebooks stay on the device until the account has them.
+- **Streaming structured output.** Each provider streams JSON in its own event format. The adapters reduce all three to one growing string, the server reads the unfinished `answerMarkdown` field out of it and forwards the text as NDJSON, and the finished object is still repaired, checked and validated before it is saved. Stopping an answer cancels the provider request too.
 - **A map you can read.** Models happily say that two ideas each depend on the other, so the prerequisite links contain loops and no strict order exists. [`concept-map.ts`](lib/study-core/src/concept-map.ts) ranks concepts by how much others lean on them, sets aside links that point backwards, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
-- **A demo that costs nothing to run.** The first-visit notebook ships with pre-generated answers and a closed set of linked concept pages, served from the client without calling any model.
+- **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured above](#does-the-grounding-work)).
+
+More in [docs/design-decisions.md](docs/design-decisions.md): one OpenAPI spec for both sides, an adapter per AI provider, repairing model replies, errors that are never saved as answers, and saves that can't be lost.
 
 ## Tech stack
 
@@ -142,6 +138,8 @@ pnpm run dev           # API on :3000, web app on :5173 (proxies /api)
 ```
 
 Open http://localhost:5173. The demo notebook works immediately; add an OpenAI, Anthropic, or Gemini key under **Settings → API Keys** to ask your own questions.
+
+That is enough to use the app as a guest. For accounts and synced notebooks, run the files in [`supabase/migrations`](supabase/migrations) in order on your own Supabase project, and give the API `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Testing
 

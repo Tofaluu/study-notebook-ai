@@ -100,9 +100,8 @@ export function Composer({ value, onChange, hasSources, isPending, showsVoiceBar
           <NotebookPen className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           <span>Add note</span>
         </button>
-        <span className="hidden min-w-0 flex-1 truncate md:block">Highlight any part of an answer to ask a follow-up about that passage.</span>
         {isVoiceSupported && (
-          <span className="hidden shrink-0 items-center gap-1.5 lg:inline-flex">
+          <span className="ml-auto hidden shrink-0 items-center gap-1.5 lg:inline-flex">
             <Mic className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" /> Hold Ctrl+Space to talk
           </span>
         )}
