@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { migrateLocalToCloud, clearLocalChats } from '@/lib/db';
+import { migrateLocalToCloud } from '@/lib/db';
 import { trackEvent } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -50,10 +50,10 @@ export function AuthView({ initialMode = 'login', onClose }: AuthViewProps) {
 
     try {
       if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         trackEvent('auth_signin');
-        await clearLocalChats();
+        await migrateLocalToCloud(data.user.id);
         window.location.reload();
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({

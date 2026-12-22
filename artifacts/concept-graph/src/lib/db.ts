@@ -67,6 +67,7 @@ export interface Chat {
 export interface AppState {
   chats: Chat[];
   activeChatId: string | null;
+  loadFailed?: boolean;
 }
 
 const CHATS_KEY = 'study-notebook-chats-v2';
@@ -93,24 +94,47 @@ export function createEmptyChat(): Chat {
 import { supabase } from './supabase';
 import { del } from 'idb-keyval';
 import { createDemoChat } from './demo';
+import { createCloudSync, worthKeeping, type SyncStatus } from './sync';
 
-let chatCache = new Map<string, string>(); // id -> JSON.stringify(chat)
+const toRow = (chat: Chat, userId: string) => ({
+  id: chat.id,
+  user_id: userId,
+  data: chat,
+  updated_at: new Date(chat.updatedAt).toISOString(),
+});
+
+export const SYNC_STATUS_EVENT = 'notebook-sync-status';
+
+const cloud = createCloudSync(
+  {
+    async upsert(chats) {
+      const user = await getSignedInUser();
+      if (!user) throw new Error('Signed out');
+      const { error } = await supabase.from('chats').upsert(chats.map((chat) => toRow(chat, user.id)));
+      if (error) throw error;
+    },
+    async remove(ids) {
+      const { error } = await supabase.from('chats').delete().in('id', ids);
+      if (error) throw error;
+    },
+  },
+  (status) => window.dispatchEvent(new CustomEvent<SyncStatus>(SYNC_STATUS_EVENT, { detail: status })),
+);
+
+/** Sends anything still unsaved now instead of at the next retry. */
+export const saveNow = () => cloud.flush();
 
 export async function clearLocalChats() {
   await del(CHATS_KEY);
   await del(ACTIVE_CHAT_KEY);
 }
 
+/** Moves guest notebooks into the account. They stay on this device unless the cloud has accepted them. */
 export async function migrateLocalToCloud(userId: string) {
-  const localChats = await get<Chat[]>(CHATS_KEY);
-  if (localChats && localChats.length > 0) {
-    const chatRows = localChats.map(chat => ({
-      id: chat.id,
-      user_id: userId,
-      data: chat,
-      updated_at: new Date(chat.updatedAt).toISOString()
-    }));
-    await supabase.from('chats').upsert(chatRows);
+  const chats = worthKeeping((await get<Chat[]>(CHATS_KEY)) ?? []);
+  if (chats.length > 0) {
+    const { error } = await supabase.from('chats').upsert(chats.map((chat) => toRow(chat, userId)));
+    if (error) throw error;
   }
   await clearLocalChats();
 }
@@ -153,7 +177,7 @@ export async function loadAppState(): Promise<AppState> {
     let chats: Chat[] = [];
     if (dbChats && dbChats.length > 0) {
       chats = dbChats.map(row => row.data as Chat);
-      chats.forEach(c => chatCache.set(c.id, JSON.stringify(c)));
+      cloud.loaded(chats);
 
       if (!activeChatId || !chats.find(c => c.id === activeChatId)) {
         activeChatId = chats[0].id;
@@ -168,7 +192,7 @@ export async function loadAppState(): Promise<AppState> {
     return { chats, activeChatId: activeChatId || chats[0]?.id || null };
   } catch (e) {
     console.error('Failed to load from DB:', e);
-    return { chats: [], activeChatId: null };
+    return { chats: [], activeChatId: null, loadFailed: true };
   }
 }
 
@@ -187,35 +211,7 @@ export async function setAppState(state: AppState) {
       }
 
       // CLOUD MODE
-      const currentIds = new Set(state.chats.map(c => c.id));
-      const deletedIds = Array.from(chatCache.keys()).filter(id => !currentIds.has(id));
-
-      if (deletedIds.length > 0) {
-        const { error } = await supabase.from('chats').delete().in('id', deletedIds);
-        if (error) console.error("Failed to delete from Supabase:", error);
-        deletedIds.forEach(id => chatCache.delete(id));
-      }
-
-      const changedChats = state.chats.filter(chat => {
-        const str = JSON.stringify(chat);
-        if (chatCache.get(chat.id) !== str) {
-          chatCache.set(chat.id, str);
-          return true;
-        }
-        return false;
-      });
-
-      if (changedChats.length > 0) {
-        const chatRows = changedChats.map(chat => ({
-          id: chat.id,
-          user_id: user.id,
-          data: chat,
-          updated_at: new Date(chat.updatedAt).toISOString()
-        }));
-
-        const { error } = await supabase.from('chats').upsert(chatRows);
-        if (error) console.error("Failed to sync to Supabase:", error);
-      }
+      void cloud.save(state.chats);
     });
   return saveQueue;
 }

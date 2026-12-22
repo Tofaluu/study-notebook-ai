@@ -1,10 +1,12 @@
 import { useAuth } from '@/hooks/use-auth';
 import { useBilling } from '@/hooks/use-billing';
+import { useSaveFailed } from '@/hooks/use-sync-status';
 import React, { useState } from 'react';
 import { FileText, Trash2, UploadCloud, Loader2, Plus, Edit2, Settings, MoreHorizontal, User, Check, X, Search, Folder, ChevronRight, ChevronDown } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Chat, type NotebookAccentDot } from '@/lib/db';
 import type { LectureSource } from '@workspace/api-client-react';
+import { MAX_SOURCE_CHARS, sourceLength } from '@workspace/study-core';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -130,6 +132,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
   const { status: billing, synced: billingSynced, unavailable: billingUnavailable } = useBilling();
   const displayName = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'User';
   const [isUploading, setIsUploading] = useState(false);
+  const saveFailed = useSaveFailed();
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
@@ -282,7 +285,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
       return;
     }
 
-    setUploadError(rejectedCount > 0 ? `${rejectedCount} unsupported files skipped.` : null);
+    setUploadError(rejectedCount > 0 ? `${rejectedCount} unsupported ${rejectedCount === 1 ? 'file' : 'files'} skipped.` : null);
     setIsUploading(true);
 
     try {
@@ -831,6 +834,10 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
             </label>
             {uploadError && <p role="alert" className="px-2 text-xs text-destructive">{uploadError}</p>}
 
+            {sourceLength(activeChat.sources) > MAX_SOURCE_CHARS && (
+              <p className="px-2 text-xs text-muted-foreground">That’s a lot of pages. Each answer uses the ones closest to your question.</p>
+            )}
+
             <ul className="space-y-2">
               {activeChat.sources.map(s => (
                 <li
@@ -840,7 +847,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
                   {s.type === 'image' && s.base64Data ? <div className="w-8 h-8 rounded shrink-0 overflow-hidden bg-muted flex items-center justify-center"><img src={s.base64Data} alt={s.name} className="w-full h-full object-cover" /></div> : <FileText className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.75} />}
                   <div className="flex-1 min-w-0 pr-8">
                     <p className="text-sm font-medium text-foreground truncate" title={s.name}>{s.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{s.type === 'image' ? 'Image' : s.pageCount + ' pages'}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{s.type === 'image' ? 'Image' : `${s.pageCount} ${s.pageCount === 1 ? 'page' : 'pages'}`}</p>
                   </div>
                   <button
                     onClick={() => onSetSources(activeChat.sources.filter(src => src.id !== s.id))}
@@ -857,6 +864,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
         )}
       </div>
 
+      {saveFailed && <p role="status" className="shrink-0 border-t border-border/50 px-4 py-2 text-xs text-destructive">Not saved yet. Trying again…</p>}
       <div className="p-4 border-t border-border/50 shrink-0 bg-background/50 flex items-center justify-between gap-2">
         {user ? (
           <div className="flex items-center gap-2 min-w-0">
