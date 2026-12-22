@@ -1,8 +1,7 @@
 import type { LectureSource } from "@workspace/api-zod";
-import { repairEscapedNewlines } from "@workspace/study-core";
+import { repairEscapedNewlines, MAX_SOURCE_CHARS, pageHeader, selectPages } from "@workspace/study-core";
 import type { ImageInput, JsonSchema } from "./types";
 
-export const MAX_SOURCE_CHARS = 180_000;
 
 type JsonObject = Record<string, unknown>;
 
@@ -66,31 +65,19 @@ export function normalizeExplanation(raw: unknown): unknown {
 }
 
 /**
- * Flattens lecture sources into page-tagged blocks so the model can cite
- * `[SOURCE id | name | PAGE n]`, truncating at MAX_SOURCE_CHARS overall.
+ * Flattens lecture sources into page-tagged blocks so the model can cite `[SOURCE id | name | PAGE n]`. Lectures too
+ * long to send whole are cut down to the pages that fit `query` best.
  */
 export function formatSources(
   sources: Array<Pick<LectureSource, "id" | "name" | "pages">>,
+  query: string,
   maxChars = MAX_SOURCE_CHARS,
 ): string {
-  let remaining = maxChars;
-  const blocks: string[] = [];
-
-  for (const source of sources) {
-    for (const page of source.pages) {
-      const header = `\n[SOURCE ${source.id} | ${source.name} | PAGE ${page.pageNumber}]\n`;
-      // Stop before a page whose header alone would exceed the budget
-      if (remaining <= header.length) {
-        remaining = 0;
-        break;
-      }
-      const text = page.text.slice(0, Math.max(0, remaining - header.length));
-      blocks.push(`${header}${text}`);
-      remaining -= header.length + text.length;
-    }
-    if (remaining <= 0) break;
-  }
-  return blocks.join("\n");
+  const selected = selectPages(sources, query, maxChars);
+  const text = selected
+    .flatMap((source) => source.pages.map((page) => `${pageHeader(source, page.pageNumber)}${page.text}`))
+    .join("\n");
+  return selected === sources ? text : `(Only the pages most relevant to the question are included.)\n${text}`;
 }
 
 export function imagesFromSources(sources: LectureSource[]): ImageInput[] {

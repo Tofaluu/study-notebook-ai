@@ -14,7 +14,7 @@ export function buildStudyPrompt(prompt: string, sources: LectureSource[]): stri
 If lecture sources are supplied, prioritize them and cite only real source IDs/pages from the material. Include short verbatim excerpts. If no sources are supplied, answer from general knowledge and return an empty sourceRefs array.
 
 LECTURE SOURCES:
-${formatSources(sources) || "No lecture sources were uploaded."}`;
+${formatSources(sources, prompt) || "No lecture sources were uploaded."}`;
 }
 
 export function buildConceptPrompt(term: string, context: string | undefined, sources: LectureSource[]): string {
@@ -28,7 +28,7 @@ export function buildConceptPrompt(term: string, context: string | undefined, so
 If the lecture sources discuss the concept, prioritize them and cite only real source IDs/pages with short verbatim excerpts. Otherwise explain from general knowledge and return an empty sourceRefs array.
 
 LECTURE SOURCES:
-${formatSources(sources) || "No lecture sources were uploaded."}`;
+${formatSources(sources, `${term} ${context ?? ""}`) || "No lecture sources were uploaded."}`;
 }
 
 export function buildFollowUpPrompt(
@@ -57,7 +57,7 @@ Identify 0-8 specialized terms, concepts, or jargon used verbatim in your answer
 If the lecture sources support the answer, prioritize them and cite only real source IDs/pages with short verbatim excerpts. Otherwise answer from general knowledge and return an empty sourceRefs array.
 
 LECTURE SOURCES:
-${formatSources(sources) || "No lecture sources were uploaded."}`;
+${formatSources(sources, `${question} ${selectedText}`) || "No lecture sources were uploaded."}`;
 }
 
 export function buildVoiceActionPrompt(transcript: string): string {
