@@ -9,6 +9,7 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "eval": "node --input-type=module -e \"await (await import('vite')).runnerImport('./eval/run.ts')\"",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
