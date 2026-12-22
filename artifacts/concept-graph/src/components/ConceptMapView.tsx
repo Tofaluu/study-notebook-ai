@@ -156,7 +156,8 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   };
 
   const open = (node: MapNode) => {
-    if (node.pageId && node.kind !== 'answer') onOpenPage(node.pageId);
+    // A concept whose tab was closed goes through onOpenConcept, which brings the tab back
+    if (node.pageId && chat.tabs.some((tab) => tab.id === node.pageId)) onOpenPage(node.pageId);
     else if (node.kind === 'answer') onOpenPage(chat.tabs.find((tab) => tab.type === 'chat')?.id ?? '');
     else onOpenConcept(node.label, node.definition ?? '');
   };

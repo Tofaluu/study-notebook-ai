@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { loadAppState, onOtherTabSaved, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, HistoryItem, type NotebookAccentDot } from '@/lib/db';
+import { loadAppState, onOtherTabSaved, setAppState, createEmptyChat, AppState, Chat, WorkspaceTab, ConceptTab, HistoryItem, type NotebookAccentDot } from '@/lib/db';
 import { LectureSource } from '@workspace/api-client-react';
 import { createDemoChat } from '@/lib/demo';
 
@@ -140,6 +140,7 @@ export function useWorkspace() {
       return {
         ...chat,
         tabs: newTabs,
+        closedConcepts: chat.closedConcepts?.filter(t => t.id !== tab.id),
         activeTabId: tab.id,
         updatedAt: Date.now()
       };
@@ -153,6 +154,7 @@ export function useWorkspace() {
         if (t.parentId === tabId) tabsToRemove.add(t.id);
       });
 
+      const closed = chat.tabs.filter((t): t is ConceptTab => t.type === 'concept' && !!t.explanation && tabsToRemove.has(t.id));
       const tabs = chat.tabs.filter(t => !tabsToRemove.has(t.id));
       const activeTabId = tabsToRemove.has(chat.activeTabId)
         ? tabs[tabs.length - 1].id 
@@ -161,6 +163,7 @@ export function useWorkspace() {
       return {
         ...chat,
         tabs,
+        closedConcepts: [...(chat.closedConcepts ?? []), ...closed],
         activeTabId,
         updatedAt: Date.now()
       };
