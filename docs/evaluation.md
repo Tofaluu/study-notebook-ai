@@ -25,4 +25,15 @@ The first column is how the app used to work. Long answers drowned out the new q
 | Wrong page number corrected | 256 of 256 |
 | Quotes with one word changed, flagged | 253 of 253 |
 
+The same for every line of code or maths in the book:
+
+| Citation check, 1,305 lines | |
+|---|---|
+| Real lines accepted | 1,286 of 1,305 |
+| Lines with one operator or decimal point changed, flagged | 1,302 of 1,305 |
+
+The rejected lines, such as `t = [1, 2, 3]`, are too short to prove where they came from. The three that got through are not mistakes: changing `<` to `>` in `if word < 'banana'` gives a line that is also on that page.
+
+These checks show a quote is really in the lecture. They can't show that it supports what the answer says.
+
 This does not measure how good the written explanations are. That needs paid model calls and people to judge them, and hasn't been done. `pnpm run eval:answers` is ready to do the paid part: it reports how many replies are usable, how many quotes are in the book, whether the right section is cited, speed and cost, and saves the answers to grade.

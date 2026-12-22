@@ -38,11 +38,12 @@ Tested on a real 244-page textbook with [40 questions](artifacts/concept-graph/e
 
 | | Before | Now |
 |---|---|---|
-| The pages that answer the question reach the model | 40% (first pages only) | **100%** |
+| The pages that answer the question reach the model, sending 38% of the book | 40% (first pages only) | **100%** |
 | The same, mid-chat, after an answer on another topic | 48% (whole chat as the search) | **98%** |
-| Quotes with one word changed are flagged | | **253 of 253**, with no real quote rejected |
+| Quotes with one word changed are flagged | | **253 of 253**, with no real sentence rejected |
+| Code and maths with one operator or decimal point changed is flagged | Missed (only letters and digits were compared) | **1,302 of 1,305** |
 
-The second row was a real bug: long answers drowned out the new question. [The full results](docs/evaluation.md) include smaller limits, where it misses more.
+The second row was a real bug: long answers drowned out the new question. [The full results](docs/evaluation.md) include smaller limits, where it misses more (83% when sending 13% of the book).
 
 This does not measure how good the written explanations are. That needs paid model calls and people to judge them, and hasn't been done.
 
@@ -79,7 +80,7 @@ flowchart LR
 - **A map you can read.** Models happily say that two ideas each depend on the other, so the prerequisite links contain loops and no strict order exists. [`concept-map.ts`](lib/study-core/src/concept-map.ts) ranks concepts by how much others lean on them, sets aside links that point backwards, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
 - **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured here](docs/evaluation.md)).
 
-More in [docs/design-decisions.md](docs/design-decisions.md): one OpenAPI spec for both sides, an adapter per AI provider, repairing model replies, errors that are never saved as answers, and saves that can't be lost.
+More in [docs/design-decisions.md](docs/design-decisions.md): one OpenAPI spec for both sides, an adapter per AI provider, repairing model replies, errors that are never saved as answers, and how saves work across tabs and accounts.
 
 ## Tech stack
 

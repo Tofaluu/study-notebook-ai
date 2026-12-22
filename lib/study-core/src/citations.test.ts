@@ -28,6 +28,33 @@ describe("locateQuote", () => {
     expect(locateQuote("alpha beta gamma delta", "delta … alpha")).toBeNull();
   });
 
+  it.each([
+    ["Never test floats with ==; use |a − b| ≤ tol.", "floats with !=; use |a − b| ≤ tol"],
+    ["Never test floats with ==; use |a − b| ≤ tol.", "floats with ==; use |a + b| ≤ tol"],
+    ["Never test floats with ==; use |a − b| ≤ tol.", "floats with ==; use |a − b| ≥ tol"],
+    ["The root is x ≠ 5 here", "root is x = -5 here"],
+    ["The root is x = 5 here", "root is x = -5 here"],
+    ["About 15 percent of cases", "1.5 percent of cases"],
+  ])("refuses a changed operator, sign or decimal point: %s", (text, quote) => {
+    expect(locateQuote(text, quote)).toBeNull();
+  });
+
+  it.each([
+    ["use |a − b| ≤ tol", "use |a-b| <= tol"],
+    ["when x≠ 5 it holds", "when x != 5 it holds"],
+    ["values from 5–7 − inclusive", "values from 5-7 - inclusive"],
+    ["a well-\nknown result — proved", "a wellknown result - proved"],
+    ["then y = (x + a/x) / 2 again", "y = (x+a/x)/2"],
+    ["costs 1,000 dollars", "costs 1000 dollars"],
+    ["**append** adds to `t`", "append adds to t"],
+  ])("accepts the same thing written differently: %s", (text, quote) => {
+    expect(locateQuote(text, quote)).not.toBeNull();
+  });
+
+  it("finds the right one when an altered lookalike comes first", () => {
+    expect(locateQuote("so a + b is small, but a − b is small", "a - b is small")).toEqual({ start: 23, end: 37 });
+  });
+
   it("refuses quotes too short to prove anything", () => {
     expect(locateQuote("a b c", "a")).toBeNull();
   });

@@ -19,7 +19,7 @@ export interface Citation {
   verified?: boolean;
 }
 
-/** Keeps letters and digits only, remembering where each came from, so spacing, quotes and symbols can't break a match. */
+/** Keeps letters and digits only, remembering where each came from, so spacing and quote styles can't break a match. */
 function fold(text: string): { folded: string; at: number[] } {
   let folded = "";
   const at: number[] = [];
@@ -38,22 +38,57 @@ function fold(text: string): { folded: string; at: number[] } {
 
 const MIN_QUOTE_LENGTH = 6;
 
+/**
+ * The marks between two letters or digits that change what a quote says: operators, signs and decimal points. Spacing
+ * and lookalikes are evened out, since PDFs and models write them differently.
+ */
+function meaningOf(gap: string, before: string, after: string): string {
+  const marks = gap
+    .normalize("NFKC")
+    .replace(/\s/g, "")
+    .replace(/[-\u2010-\u2015\u2212]>/g, "→")
+    .replace(/!=|=\u0338/g, "≠")
+    .replace(/<=|⩽/g, "≤")
+    .replace(/>=|⩾/g, "≥")
+    .replace(/[\u2010-\u2015\u2212]/g, "-");
+  const areDigits = /\d/.test(before) && /\d/.test(after);
+  if (areDigits && gap === ".") return ".";
+  // Bars, dots, asterisks and tildes are written too many ways to compare
+  const kept = marks.replace(/[^\p{Sm}-]|[|~∣∼∗⋅⁄]/gu, "");
+  // Between two words a dash is a hyphen or a pause
+  return /^-*$/.test(kept) && !/\d/.test(before + after) ? "" : kept;
+}
+
 /** Finds a quote in a page's text. A quote shortened with "…" matches when its pieces appear in order. */
 export function locateQuote(text: string, quote: string): { start: number; end: number } | null {
   const pieces = quote
     .split(/…|\.{3,}/)
-    .map((piece) => fold(piece).folded)
-    .filter(Boolean);
-  if (pieces.join("").length < MIN_QUOTE_LENGTH) return null;
+    .map((piece) => ({ piece, ...fold(piece) }))
+    .filter(({ folded }) => folded);
+  const gapAfter = (source: string, { folded, at }: { folded: string; at: number[] }, i: number) => {
+    if (i + 1 >= at.length || at[i] === at[i + 1]) return "";
+    const width = String.fromCodePoint(source.codePointAt(at[i])!).length;
+    return meaningOf(source.slice(at[i] + width, at[i + 1]), folded[i], folded[i + 1]);
+  };
+  const weight = pieces.reduce((sum, quoted) => sum + quoted.at.reduce((n, _, i) => n + 1 + gapAfter(quoted.piece, quoted, i).length, 0), 0);
+  if (weight < MIN_QUOTE_LENGTH) return null;
 
   const page = fold(text);
+
   let from = 0;
   let first = -1;
-  for (const piece of pieces) {
-    const found = page.folded.indexOf(piece, from);
+  for (const { piece, folded, at } of pieces) {
+    const saysTheSame = (found: number) => {
+      for (let i = 0; i < folded.length - 1; i++) {
+        if (gapAfter(piece, { folded, at }, i) !== gapAfter(text, page, found + i)) return false;
+      }
+      return true;
+    };
+    let found = page.folded.indexOf(folded, from);
+    while (found !== -1 && !saysTheSame(found)) found = page.folded.indexOf(folded, found + 1);
     if (found === -1) return null;
     if (first === -1) first = found;
-    from = found + piece.length;
+    from = found + folded.length;
   }
 
   // Matching ignored punctuation, so take back the quote's own closing marks
