@@ -114,6 +114,7 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
     model,
     provider: provider.id,
     userProvidedKey: getApiKey(req, provider),
+    hold: true,
   });
   logStudyAccess(access, task.endpoint, model, provider.id);
 
@@ -199,6 +200,8 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
     } else {
       res.status(status).json(failure);
     }
+  } finally {
+    access.release();
   }
 }
 

@@ -604,6 +604,7 @@ export type ExecutionAccessResult =
       apiKey: string;
       mode: "byok" | "server_quota";
       userId?: string;
+      release: () => void;
       consumeQuota: (usage?: TokenUsage) => Promise<void>;
     }
   | {
@@ -620,11 +621,28 @@ export type ExecutionAccessResult =
  * 2. Otherwise, if the user is signed in, check their subscription plan (`free` vs `pro`),
  *    model eligibility, remaining quota, and server-side API key availability.
  */
+/** Free questions being answered right now. They count as used, so asking several at once can't go past the limit. */
+const answering = new Map<string, number>();
+
+function holdQuestion(userId: string): () => void {
+  answering.set(userId, (answering.get(userId) ?? 0) + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = answering.get(userId)! - 1;
+    if (left > 0) answering.set(userId, left);
+    else answering.delete(userId);
+  };
+}
+
 export async function resolveExecutionAccess(params: {
   req: Request;
   model: string;
   provider: ProviderId;
   userProvidedKey?: string;
+  /** Set when the caller will call `release` once the question is answered or has failed */
+  hold?: boolean;
 }): Promise<ExecutionAccessResult> {
   const { req, model, provider, userProvidedKey } = params;
 
@@ -635,6 +653,7 @@ export async function resolveExecutionAccess(params: {
       apiKey: userProvidedKey.trim(),
       mode: "byok",
       consumeQuota: async () => {},
+      release: () => {},
     };
   }
 
@@ -662,7 +681,7 @@ export async function resolveExecutionAccess(params: {
   const isQuotaExceeded =
     subscription.plan === "pro"
       ? subscription.budgetUsedMicros >= subscription.budgetLimitMicros
-      : subscription.queriesUsed >= subscription.queriesLimit;
+      : subscription.queriesUsed + (answering.get(user.id) ?? 0) >= subscription.queriesLimit;
 
   if (isQuotaExceeded) {
     return {
@@ -687,6 +706,7 @@ export async function resolveExecutionAccess(params: {
     consumeQuota: async (usage?: TokenUsage) => {
       await incrementQuotaUsage(user.id, model, usage);
     },
+    release: params.hold ? holdQuestion(user.id) : () => {},
   };
 }
 

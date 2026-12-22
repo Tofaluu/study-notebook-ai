@@ -156,6 +156,23 @@ describe("Billing & Subscription Quota Pipeline", () => {
     expect(statusBody.queriesUsed).toBe(0);
   });
 
+  it("answers only as many questions as are left when several are asked at once", async () => {
+    process.env.GEMINI_API_KEY = "server-gemini-key";
+    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "Heaps", answerMarkdown: "A heap is a tree." }) }] } }] });
+    const userId = "user-parallel";
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer test-user:${userId}:parallel@test.com` };
+    await updateSubscription(userId, { queriesUsed: FREE_QUERY_LIMIT - 2, queriesLimit: FREE_QUERY_LIMIT });
+    const ask = () =>
+      realFetch(`${baseUrl}/api/study/explain`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+      });
+
+    const statuses = (await Promise.all([ask(), ask(), ask(), ask(), ask()])).map((response) => response.status);
+    expect(statuses.sort()).toEqual([200, 200, 402, 402, 402]);
+  });
+
   it("gates Pro-only models on the Free tier unless a BYOK key is provided", async () => {
     process.env.OPENAI_API_KEY = "server-openai-key";
     const authHeader = { Authorization: "Bearer test-user:user-free-gate:free@test.com" };
