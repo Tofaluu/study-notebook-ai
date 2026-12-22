@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ExplainableTerm } from '@workspace/api-client-react';
 import { MessageSquareText, Send, X } from 'lucide-react';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
@@ -51,60 +52,80 @@ export function SelectableAnswer({
 }: SelectableAnswerProps) {
   const answerRef = useRef<HTMLDivElement>(null);
   const selectedRangeRef = useRef<Range | null>(null);
-  const selectedTextRef = useRef('');
-  const wasTrimmedRef = useRef(false);
   const [selectedText, setSelectedText] = useState('');
+  const [wasTrimmed, setWasTrimmed] = useState(false);
   const [question, setQuestion] = useState('');
+  /** Where the "Ask about this" button floats while a passage is highlighted */
+  const [offer, setOffer] = useState<SelectionPosition | null>(null);
   const [position, setPosition] = useState<SelectionPosition | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
-  const [wasTrimmed, setWasTrimmed] = useState(false);
+  const isAskingRef = useRef(false);
+  isAskingRef.current = position !== null;
 
+  // Selection events cover the mouse, touch handles and Shift+arrow keys alike
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let isPointerDown = false;
+
+    const readSelection = () => {
+      if (isAskingRef.current) return;
       const selection = window.getSelection();
       const container = answerRef.current;
-      if (!selection || selection.isCollapsed || !container || selection.rangeCount === 0) return;
-
-      const range = selection.getRangeAt(0);
-      const intersectsContainer =
-        container.contains(range.commonAncestorContainer) ||
-        (typeof range.intersectsNode === 'function' &&
-          range.intersectsNode(container) &&
-          (container.contains(range.startContainer) || container.contains(range.endContainer)));
-
-      if (!intersectsContainer) return;
-
-      const rawText = extractReadableSelection(range, selection.toString());
-      if (rawText.length < 2) return;
-
+      const range = selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+      const isInside = !!range && !!container && (container.contains(range.startContainer) || container.contains(range.endContainer));
+      const text = isInside ? extractReadableSelection(range, selection!.toString()) : '';
+      if (!isInside || text.length < 2) {
+        selectedRangeRef.current = null;
+        setOffer(null);
+        return;
+      }
       selectedRangeRef.current = range.cloneRange();
-      selectedTextRef.current = rawText.slice(0, 3000);
-      wasTrimmedRef.current = rawText.length > 3000;
+      setSelectedText(text.slice(0, 3000));
+      setWasTrimmed(text.length > 3000);
+
+      const rects = range.getClientRects();
+      const last = rects[rects.length - 1] ?? range.getBoundingClientRect();
+      setOffer({
+        left: Math.min(Math.max(last.right, 90), window.innerWidth - 90),
+        top: Math.min(Math.max(last.bottom + 8, 60), window.innerHeight - 56),
+      });
     };
-
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-    document.addEventListener('touchend', handleGlobalMouseUp);
-
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closePrompt();
+    const readSoon = (delay: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(readSelection, delay);
     };
-    window.addEventListener('keydown', closeOnEscape);
+    // Wait for the drag to finish, so the button doesn't chase the cursor
+    const onSelectionChange = () => !isPointerDown && readSoon(250);
+    const onPointerDown = () => { isPointerDown = true; };
+    const onPointerUp = () => { isPointerDown = false; readSoon(0); };
+    const onScroll = () => setOffer(null);
+    const onKeyDown = (event: KeyboardEvent) => event.key === 'Escape' && closePrompt();
 
+    document.addEventListener('selectionchange', onSelectionChange);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('pointercancel', onPointerUp);
+    document.addEventListener('scroll', onScroll, true);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('mouseup', handleGlobalMouseUp);
-      document.removeEventListener('touchend', handleGlobalMouseUp);
-      window.removeEventListener('keydown', closeOnEscape);
+      clearTimeout(timer);
+      document.removeEventListener('selectionchange', onSelectionChange);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
 
   const closePrompt = () => {
+    if (!isAskingRef.current && !selectedRangeRef.current) return;
     setSelectedText('');
     setQuestion('');
     setPosition(null);
+    setOffer(null);
     setWasTrimmed(false);
     selectedRangeRef.current = null;
-    selectedTextRef.current = '';
-    wasTrimmedRef.current = false;
     window.getSelection()?.removeAllRanges();
   };
 
@@ -147,61 +168,21 @@ export function SelectableAnswer({
     window.addEventListener('mouseup', onMouseUp);
   };
 
-  const showPromptForSelection = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
-    const range = selectedRangeRef.current;
-    if (!range || !selectedTextRef.current) return;
-
-    const clickedSelection = Array.from(range.getClientRects()).some((rect) => (
-      event.clientX >= rect.left - 4 &&
-      event.clientX <= rect.right + 4 &&
-      event.clientY >= rect.top - 4 &&
-      event.clientY <= rect.bottom + 4
-    ));
-    if (!clickedSelection) return;
-
-    event.preventDefault();
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-
+  const openPrompt = () => {
+    if (!offer) return;
     const cardWidth = Math.min(384, window.innerWidth - 24);
     const estimatedHeight = 250;
-    const left = Math.min(
-      Math.max(event.clientX, cardWidth / 2 + 12),
-      window.innerWidth - cardWidth / 2 - 12
-    );
-    const top = event.clientY + estimatedHeight + 20 > window.innerHeight
-      ? Math.max(12, event.clientY - estimatedHeight - 12)
-      : event.clientY + 12;
-
-    setSelectedText(selectedTextRef.current);
-    setWasTrimmed(wasTrimmedRef.current);
-    setQuestion('');
-    setPosition({ left, top });
+    setPosition({
+      left: Math.min(Math.max(offer.left, cardWidth / 2 + 12), window.innerWidth - cardWidth / 2 - 12),
+      top: offer.top + estimatedHeight + 12 > window.innerHeight ? Math.max(12, offer.top - estimatedHeight - 40) : offer.top,
+    });
+    setOffer(null);
   };
 
   const submitFollowUp = () => {
     if (!selectedText || !question.trim()) return;
 
-    if (onFollowUp) {
-      onFollowUp(selectedText, question.trim(), `${title}\n\n${content}`.slice(0, 20000));
-    } else {
-      // Backwards compatible fallback
-      const id = crypto.randomUUID();
-      localStorage.setItem(`study-follow-up:${id}`, JSON.stringify({
-        selectedText,
-        question: question.trim(),
-        answerContext: `${title}\n\n${content}`.slice(0, 20000),
-        createdAt: Date.now()
-      }));
-
-      window.open(
-        `${import.meta.env.BASE_URL}follow-up?id=${encodeURIComponent(id)}`,
-        '_blank',
-        'noopener,noreferrer'
-      );
-    }
+    onFollowUp?.(selectedText, question.trim(), `${title}\n\n${content}`.slice(0, 20000));
     closePrompt();
   };
 
@@ -210,13 +191,29 @@ export function SelectableAnswer({
       <div
         ref={answerRef}
         className="cursor-text select-text"
-        onMouseDown={showPromptForSelection}
       >
         {header}
         <MarkdownRenderer content={content} terms={terms} prerequisiteTerms={prerequisiteTerms} onTermClick={onTermClick} headingIdPrefix={headingIdPrefix} />
       </div>
 
-      {position && (
+      {/* Outside the answer, so its reveal animation can't clip them */}
+      {offer && onFollowUp && createPortal(
+        <button
+          type="button"
+          // Pressing it must not clear the highlight it is about
+          onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={openPrompt}
+          className="fixed z-50 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-foreground px-3.5 text-sm font-semibold text-background shadow-[0_6px_20px_rgb(0,0,0,0.22)] transition-transform duration-150 ease-out animate-in fade-in zoom-in-95 active:scale-95"
+          style={{ left: offer.left, top: offer.top }}
+        >
+          <MessageSquareText className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          Ask about this
+        </button>,
+        document.body,
+      )}
+
+      {position && createPortal(
         <div
           ref={modalRef}
           role="dialog"
@@ -272,17 +269,9 @@ export function SelectableAnswer({
             </Button>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Press Enter to open the answer in a new page.</p>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
 }
-
-
-
-
-
-
-
-
-
