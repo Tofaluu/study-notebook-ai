@@ -156,6 +156,20 @@ describe("Billing & Subscription Quota Pipeline", () => {
     expect(statusBody.queriesUsed).toBe(0);
   });
 
+  it("does not deduct quota for a reply with no answer in it", async () => {
+    process.env.GEMINI_API_KEY = "server-gemini-key";
+    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "Heaps" }) }] } }] });
+    const headers = { "Content-Type": "application/json", Authorization: "Bearer test-user:user-empty:empty@test.com" };
+    const reply = await realFetch(`${baseUrl}/api/study/explain`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+    });
+    expect(reply.ok).toBe(false);
+    const status = (await (await realFetch(`${baseUrl}/api/billing/status`, { headers })).json()) as { queriesUsed: number };
+    expect(status.queriesUsed).toBe(0);
+  });
+
   it("answers only as many questions as are left when several are asked at once", async () => {
     process.env.GEMINI_API_KEY = "server-gemini-key";
     mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "Heaps", answerMarkdown: "A heap is a tree." }) }] } }] });
