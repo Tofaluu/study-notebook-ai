@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { useThemeCustomization } from '@/hooks/use-theme';
-import { AuthView, type AuthMode } from '@/components/AuthView';
+import type { AuthMode } from '@/components/AuthView';
 import { supabase } from '@/lib/supabase';
 import { trackEvent } from '@/lib/analytics';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -18,6 +18,7 @@ import {
   Router as WouterRouter,
 } from 'wouter';
 
+const AuthView = lazy(() => import('@/components/AuthView').then((m) => ({ default: m.AuthView })));
 const StatsPage = lazy(() => import('@/pages/stats'));
 
 const queryClient = new QueryClient();
@@ -97,6 +98,7 @@ function App() {
           </WouterRouter>
           <Toaster />
           {isAuthOpen && (
+            <Suspense fallback={null}>
             <AuthView
               initialMode={authMode}
               onClose={() => {
@@ -104,6 +106,7 @@ function App() {
                 setAuthMode('login');
               }}
             />
+            </Suspense>
           )}
         </TooltipProvider>
       </QueryClientProvider>
