@@ -3,6 +3,7 @@ import type { StudyModel } from '@workspace/api-client-react';
 import { Chat, HistoryItem } from '@/lib/db';
 import { buildConceptMap } from '@workspace/study-core';
 import { DEMO_SOURCE_ID } from '@/lib/demo';
+import { isUnanswered, titleFrom } from '@/lib/history-edits';
 import { mapPagesOf } from '@/lib/map-pages';
 import { AnswerPath } from './AnswerPath';
 import { Composer } from './Composer';
@@ -116,6 +117,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
 
     // The last two turns are enough to follow up on
     const history = before
+      .filter((_, index) => !isUnanswered(before, index))
       .slice(-4)
       .map((item) => ({ role: item.type === 'user' ? ('user' as const) : ('ai' as const), text: item.type === 'user' ? item.content : item.explanation?.answerMarkdown ?? '' }));
 
@@ -141,6 +143,13 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   // A question with no answer after it: its request failed, or the page was closed before it finished
   const lastItem = chat.history[chat.history.length - 1];
   const unanswered = lastItem?.type === 'user' && !answer.isPending ? lastItem : null;
+  const isNamedAfterUnanswered =
+    !chat.history.some((item) => item.type === 'ai') && chat.history.some((item) => item.type === 'user' && titleFrom(item.content) === chat.title);
+
+  const deleteQuestion = (item: HistoryItem) => {
+    onRemoveHistory?.(item.id);
+    if (isNamedAfterUnanswered && titleFrom(item.content) === chat.title) onRename('New Session');
+  };
   const retryUnanswered = () => unanswered && askAbout(unanswered, chat.history.slice(0, -1));
 
   // A spoken question leaves the textarea alone, so a draft being typed isn't wiped
@@ -159,11 +168,9 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
     };
 
     onAddHistory([userMessage]);
-    if (chat.history.length === 0 && chat.title === 'New Session') {
-      const trimmed = actualPrompt.trim();
-      const firstLine = trimmed.split('\n')[0];
-      const title = firstLine.length > 50 ? `${firstLine.slice(0, 50).trim()}...` : firstLine;
-      onRename(title || 'Untitled Session');
+    // Named after its first question, unless that one never got an answer
+    if (chat.title === 'New Session' ? chat.history.length === 0 : isNamedAfterUnanswered) {
+      onRename(titleFrom(actualPrompt));
       namedByPendingRef.current = true;
     }
 
@@ -207,7 +214,21 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
             {chat.history.map((item, index) => (
               <div key={item.id} className={`flex w-full ${item.type === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {item.type === 'user' ? (
-                  <QuestionBubble item={item} enters={enters(item)} />
+                  <div className="flex w-full flex-col items-end gap-1.5">
+                    <QuestionBubble item={item} enters={enters(item)} />
+                    {item !== lastItem && item.id !== pendingUserMsgIdRef.current && isUnanswered(chat.history, index) && (
+                      <p className="flex items-center gap-3 text-sm text-muted-foreground">
+                        No answer
+                        {/* Its answer lands at the end, so the question moves there with it */}
+                        <button type="button" disabled={answer.isPending} onClick={() => { onRemoveHistory?.(item.id); submitQuestion(item.content, true); }} className="font-medium text-accent-foreground underline-offset-4 hover:underline disabled:opacity-50">
+                          Ask again
+                        </button>
+                        <button type="button" onClick={() => deleteQuestion(item)} className="font-medium underline-offset-4 hover:text-foreground hover:underline">
+                          Delete
+                        </button>
+                      </p>
+                    )}
+                  </div>
                 ) : item.explanation?.title === 'Cancelled' ? (
                   <div className="w-full rounded-xl border border-border/50 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground italic">
                     Response was stopped.
@@ -255,7 +276,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
               {answer.failure && <p className="mt-1 text-muted-foreground">{failureMessage(answer.failure)}</p>}
               <div className="mt-3">
                 <FailureActions failure={answer.failure} onRetry={retryUnanswered}>
-                  <Button size="sm" variant="ghost" onClick={() => { answer.stop(); onRemoveHistory?.(unanswered.id); }}>
+                  <Button size="sm" variant="ghost" onClick={() => { answer.stop(); deleteQuestion(unanswered); }}>
                     Delete question
                   </Button>
                 </FailureActions>
