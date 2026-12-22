@@ -1,11 +1,10 @@
 import React from 'react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { Sidebar } from '@/components/Sidebar';
-import { WorkspaceTabs } from '@/components/WorkspaceTabs';
+import { WorkspaceTabs, type WorkspaceView } from '@/components/WorkspaceTabs';
 import { ChatView } from '@/components/ChatView';
 import { ConceptView } from '@/components/ConceptView';
 import { FollowUpView } from '@/components/FollowUpView';
-import { NotebookReaderView } from '@/components/NotebookReaderView';
 import { Loader2 } from 'lucide-react';
 import { DEMO_SOURCE_ID, getDemoConcept, takeDemoWait } from '@/lib/demo';
 import { trackEvent } from '@/lib/analytics';
@@ -18,6 +17,10 @@ import { VoiceBannerDock } from '@/components/VoiceBanner';
 import { resolveVoiceAction } from '@/lib/voice-actions';
 import { toast } from '@/hooks/use-toast';
 import { SourcePageProvider } from '@/components/SourcePagePanel';
+
+// Neither is needed to read an answer, so they load when first opened
+const ConceptMapView = React.lazy(() => import('@/components/ConceptMapView').then((m) => ({ default: m.ConceptMapView })));
+const NotebookReaderView = React.lazy(() => import('@/components/NotebookReaderView').then((m) => ({ default: m.NotebookReaderView })));
 
 const MODEL_STORAGE_KEY = 'study-notebook-model-v1';
 
@@ -37,7 +40,8 @@ export default function Home() {
     const savedModel = localStorage.getItem(MODEL_STORAGE_KEY);
     return isStudyModel(savedModel) ? savedModel : DEFAULT_STUDY_MODEL;
   });
-  const [isReaderMode, setIsReaderMode] = React.useState(false);
+  const [view, setView] = React.useState<WorkspaceView>('pages');
+  const isReaderMode = view === 'reader';
   // What was highlighted when the mic opened; opening it re-renders the chat, which can drop the live selection
   const heldHighlightRef = React.useRef<{ text: string; passage: { text: string; context: string } | null } | null>(null);
   React.useEffect(() => {
@@ -169,8 +173,8 @@ export default function Home() {
     const question = (action.text || transcript).trim();
     if (!question) return;
 
-    if (isReaderMode) {
-      toast({ title: 'Reader view is open', description: 'Switch back to a tab to ask a question by voice.' });
+    if (view !== 'pages') {
+      toast({ title: view === 'reader' ? 'Reader view is open' : 'Concept map is open', description: 'Switch back to a tab to ask a question by voice.' });
       return;
     }
 
@@ -206,7 +210,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
 
   const renderTabContent = (chat: NonNullable<typeof activeChat>, tab: NonNullable<typeof activeTab>) => {
     const tabKey = `${chat.id}:${tab.id}`;
-    const isVisible = !isReaderMode && tabKey === activeTabKey;
+    const isVisible = view === 'pages' && tabKey === activeTabKey;
     const visibilityClass = isVisible
       ? 'absolute inset-0 flex min-h-0 flex-col'
       : 'hidden';
@@ -318,13 +322,13 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
             <WorkspaceTabs
               tabs={activeChat.tabs}
               activeTabId={activeChat.activeTabId}
-              isReaderMode={isReaderMode}
-              onToggleReaderMode={() => setIsReaderMode((v) => {
-                if (!v) trackEvent('reader_mode_toggle');
-                return !v;
-              })}
+              view={view}
+              onChangeView={(next) => {
+                if (next === 'reader') trackEvent('reader_mode_toggle');
+                setView(next);
+              }}
               onSwitch={(tabId) => {
-                setIsReaderMode(false);
+                setView('pages');
                 const clickedTab = activeChat.tabs.find(t => t.id === tabId);
                 if (clickedTab?.type === 'follow-up' && activeChat.sources.some(s => s.id === DEMO_SOURCE_ID)) {
                   trackEvent('demo_followup_open', { source: 'tab' });
@@ -337,9 +341,26 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
               onToggleSidebar={() => setIsSidebarOpen((v: boolean) => !v)}
             />
             <div className="flex-1 min-h-0 relative">
-              {(isReaderMode || activeTab.type !== 'chat') && <VoiceBannerDock anchor="page" />}
+              {(view !== 'pages' || activeTab.type !== 'chat') && <VoiceBannerDock anchor="page" />}
               {state.chats.flatMap(chat =>
                 chat.tabs.map(tab => renderTabContent(chat, tab))
+              )}
+              <React.Suspense fallback={null}>
+              {view === 'map' && (
+                <div className="absolute inset-0 flex min-h-0 flex-col">
+                  <ConceptMapView
+                    key={activeChat.id}
+                    chat={activeChat}
+                    onOpenPage={(tabId) => {
+                      setView('pages');
+                      switchTab(activeChat.id, tabId);
+                    }}
+                    onOpenConcept={(term, contextSnippet) => {
+                      setView('pages');
+                      handleTermClick(activeChat.id, term, contextSnippet);
+                    }}
+                  />
+                </div>
               )}
               {isReaderMode && (
                 <div className="absolute inset-0 flex min-h-0 flex-col">
@@ -352,13 +373,14 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
                       handleFollowUp(activeChat.id, selectedText, question, answerContext, parentId)
                     }
                     onJumpToTab={(tabId) => {
-                      setIsReaderMode(false);
+                      setView('pages');
                       switchTab(activeChat.id, tabId);
                     }}
                     onOpenDemo={handleOpenDemo}
                   />
                 </div>
               )}
+              </React.Suspense>
             </div>
           </>
         ) : (
