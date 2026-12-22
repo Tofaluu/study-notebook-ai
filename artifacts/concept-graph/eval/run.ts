@@ -2,36 +2,11 @@
  * Measures the two parts of grounding that need no AI, on a real textbook: does the page that answers a question reach
  * the model, and does the citation check tell real quotes from altered ones? Run with `pnpm run eval`.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { groundCitations, MAX_SOURCE_CHARS, selectPages, sourceLength } from "@workspace/study-core";
+import { book, pagesFor } from "./book";
 import set from "./questions.json";
 
-const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-
-async function loadBook(): Promise<Uint8Array> {
-  const cached = here(".cache/book.pdf");
-  try {
-    return new Uint8Array(await readFile(cached));
-  } catch {
-    const response = await fetch(set.url);
-    if (!response.ok) throw new Error(`Could not download the book: ${response.status}`);
-    const data = new Uint8Array(await response.arrayBuffer());
-    await mkdir(here(".cache"), { recursive: true });
-    await writeFile(cached, data);
-    return data;
-  }
-}
-
-const pdf = await getDocument({ data: await loadBook(), verbosity: 0 }).promise;
-const pages: Array<{ pageNumber: number; text: string }> = [];
-for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-  const { items } = await (await pdf.getPage(pageNumber)).getTextContent();
-  const text = items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "")).join("").trim();
-  pages.push({ pageNumber, text });
-}
-const book = { id: "book", name: "Think Python.pdf", pages };
+const { pages } = book;
 const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
 
 console.log(`${set.book}: ${pages.length} pages, ${sourceLength([book]).toLocaleString("en-US")} characters\n`);
@@ -49,8 +24,8 @@ for (const limit of [MAX_SOURCE_CHARS, 60_000, 20_000]) {
   const start = fromTheStart(limit);
   const missed: string[] = [];
   let startHits = 0;
-  for (const { section, pages: [first, last], ask } of set.questions) {
-    const wanted = Array.from({ length: last - first + 1 }, (_, i) => first + i + set.firstBookPage - 1);
+  for (const { section, pages: printed, ask } of set.questions) {
+    const wanted = pagesFor(printed);
     if (wanted.every((page) => start.has(page))) startHits++;
     const sent = ranked(ask, limit);
     if (!wanted.every((page) => sent.has(page))) missed.push(section);
@@ -64,7 +39,6 @@ for (const limit of [MAX_SOURCE_CHARS, 60_000, 20_000]) {
 }
 
 // 2. The same questions in the middle of a chat, at the app's limit
-const pagesFor = ([first, last]: number[]) => Array.from({ length: last - first + 1 }, (_, i) => first + i + set.firstBookPage - 1);
 const total = set.questions.length;
 const found = (sentFor: (i: number) => Set<number>, wantedFor: (i: number) => number[]) =>
   percent(set.questions.filter((_, i) => { const sent = sentFor(i); return wantedFor(i).every((page) => sent.has(page)); }).length, total);

@@ -10,6 +10,7 @@
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "eval": "pnpm --filter @workspace/concept-graph run eval",
+    "eval:answers": "pnpm --filter @workspace/concept-graph run eval:answers",
     "test:e2e": "pnpm --filter @workspace/concept-graph run test:e2e"
   },
   "private": true,
