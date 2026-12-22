@@ -3,6 +3,7 @@ import { gemini } from "./gemini";
 import { openai } from "./openai";
 import { readLines } from "@workspace/study-core";
 import { wrapPlainAnswer } from "./normalize";
+import { throwIfRefused } from "./provider-error";
 import type { ProviderAdapter, StructuredRequest, TokenUsage } from "./types";
 
 export const DEFAULT_MODEL = "gemini-3.8-flash";
@@ -69,10 +70,7 @@ export async function generateStructured(
     signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
   });
 
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`API request failed (${response.status}): ${detail}`);
-  }
+  await throwIfRefused(response);
 
   let text: string | undefined;
   let usage: TokenUsage | undefined;

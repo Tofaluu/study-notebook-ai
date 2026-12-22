@@ -1,4 +1,5 @@
 import type { ProviderAdapter } from "./types";
+import { ProviderError } from "./provider-error";
 import { stripAdditionalProperties, stripDataUrlPrefix } from "./normalize";
 
 type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -50,8 +51,8 @@ export const gemini: ProviderAdapter = {
   },
 
   extractDelta(event) {
-    const { error, candidates } = event as GenerateContentResponse & { error?: { message?: string } };
-    if (error) throw new Error(`Gemini API Error: ${error.message}`);
+    const { error, candidates } = event as GenerateContentResponse & { error?: { code?: number; message?: string } };
+    if (error) throw new ProviderError(error.code ?? 500, error.message ?? "");
     return candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") || undefined;
   },
 
