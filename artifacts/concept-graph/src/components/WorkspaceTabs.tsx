@@ -170,7 +170,7 @@ export function WorkspaceTabs({ tabs, activeTabId, onSwitch, onClose, onReorderT
       >
         <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
       </button>
-      <div role="tablist" aria-label="Open pages" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
+      <div role="tablist" aria-label="Open pages" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none max-md:pr-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]">
         {visibleTabs.map((tab, index) => {
           const hasChildren = tabs.some(t => t.parentId === tab.id);
           const isCollapsed = collapsedParents.has(tab.id);
