@@ -67,15 +67,21 @@ export default function Home() {
     );
   }
 
+  // On a phone the drawer covers the notebook, so picking one has to put it away
+  const showNotebook = () => {
+    setView('pages');
+    if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarOpen(false);
+  };
+
   const handleCreateChat = () => {
     trackEvent('notebook_create');
-    setView('pages');
+    showNotebook();
     createChat();
   };
 
   const handleOpenDemo = () => {
     trackEvent('demo_open');
-    setView('pages');
+    showNotebook();
     openDemo();
   };
 
@@ -290,7 +296,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
 
   return (
     <VoiceProvider onTranscript={handleVoiceTranscript} onListenStart={rememberHighlight} model={selectedModel}>
-    <SourcePageProvider key={activeChat?.id} sources={activeChat?.sources ?? []}>
+    <SourcePageProvider notebookId={activeChat?.id} sources={activeChat?.sources ?? []}>
     <div className="flex h-[100dvh] bg-background w-full overflow-hidden font-sans relative">
       <Sidebar
         isOpen={isSidebarOpen}
@@ -298,7 +304,10 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
         activeChatId={state.activeChatId}
         activeChat={activeChat}
         onCreateChat={handleCreateChat}
-        onSwitchChat={switchChat}
+        onSwitchChat={(id) => {
+          showNotebook();
+          switchChat(id);
+        }}
         onDeleteChat={deleteChat}
         onDeleteChats={deleteChats}
         onDeleteAllChats={deleteAllChats}

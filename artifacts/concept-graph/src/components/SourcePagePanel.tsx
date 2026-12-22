@@ -17,9 +17,12 @@ const iconButton =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90 disabled:pointer-events-none disabled:opacity-35';
 
 /** Lets any citation open its lecture page beside the answer, so a claim can be checked without losing your place. */
-export function SourcePageProvider({ sources, children }: { sources: LectureSource[]; children: React.ReactNode }) {
+export function SourcePageProvider({ notebookId, sources, children }: { notebookId?: string; sources: LectureSource[]; children: React.ReactNode }) {
   const [open, setOpen] = useState<{ source: LectureSource; pageNumber: number; excerpt: string } | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+
+  // The page belongs to the notebook it was opened from
+  useEffect(() => setOpen(null), [notebookId]);
 
   const value = useMemo<SourcePageContextValue>(() => {
     const find = (ref: PageReference) => sources.find((source) => source.id === ref.sourceId);

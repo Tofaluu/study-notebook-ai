@@ -148,3 +148,18 @@ test('an uploaded PDF is read in the browser and its page opens from a citation'
   await page.getByRole('button', { name: /Transport\.pdf.*p\. 1/ }).click();
   await expect(page.getByTestId('quote-mark')).toBeVisible();
 });
+
+test('an answer keeps coming while another notebook is open', async ({ page }) => {
+  let finish = () => {};
+  const written = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route('**/api/study/explain', async (route) => {
+    await written;
+    await answerWith(ANSWER)(route);
+  });
+  await ask(page, 'How does TCP open a connection?');
+  await page.getByText('Demo: Floating-Point').first().click();
+  await expect(page.getByTestId('demo-banner')).toBeVisible();
+  finish();
+  await page.getByRole('button', { name: /How does TCP|New Session/ }).first().click();
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toBeVisible();
+});
