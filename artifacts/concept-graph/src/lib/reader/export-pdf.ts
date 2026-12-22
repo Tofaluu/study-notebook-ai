@@ -2,11 +2,11 @@ import type { CompiledNotebook } from './notebook';
 
 /**
  * Opens the notebook as LaTeX-style course notes and prints them. The body is taken from the reader on screen, where
- * the Markdown and maths are already rendered, so the reader must be mounted.
+ * the Markdown and maths are already rendered, so the reader must be mounted. Returns false when the browser blocked the new tab.
  */
-export function exportPdf({ title, updatedAt, chapters, conceptTabs, followUpTabs, glossaryTerms, allCitedRefs }: CompiledNotebook): void {
+export function exportPdf({ title, updatedAt, chapters, conceptTabs, followUpTabs, glossaryTerms, allCitedRefs }: CompiledNotebook): boolean {
   const printWin = window.open('', '_blank');
-  if (!printWin) return;
+  if (!printWin) return false;
 
   const escapeHtml = (str: string) =>
     str
@@ -628,4 +628,5 @@ ${headStyles}
 </body>
 </html>`);
   printWin.document.close();
+  return true;
 }

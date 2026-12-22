@@ -5,19 +5,18 @@ import { exportPdf } from '@/lib/reader/export-pdf';
 import { buildRail, compileNotebook } from '@/lib/reader/notebook';
 import { SelectableAnswer } from './SelectableAnswer';
 import { PenWriter } from './PenWriter';
+import { ReaderContents } from './ReaderContents';
+import { ReaderFollowUp } from './ReaderFollowUp';
 import { SourcesCited } from './SourcesCited';
+import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import {
   Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronsLeft,
   Copy,
   Download,
   ExternalLink,
   FileDown,
   List,
-  Pin,
 } from 'lucide-react';
 
 interface NotebookReaderViewProps {
@@ -27,8 +26,6 @@ interface NotebookReaderViewProps {
   onJumpToTab: (tabId: string) => void;
   onOpenDemo?: () => void;
 }
-
-const TOC_PINNED_STORAGE_KEY = 'study-notebook-reader-toc-pinned';
 
 export function NotebookReaderView({
   chat,
@@ -44,43 +41,7 @@ export function NotebookReaderView({
   const [activeScrollId, setActiveScrollId] = useState<string | null>(null);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [expandedInquiries, setExpandedInquiries] = useState<Set<string>>(new Set());
-  const [collapsedTocChapters, setCollapsedTocChapters] = useState<Set<string>>(new Set());
   const [showPinnedOnly, setShowPinnedOnly] = useState(false);
-
-  const [isTocPinned, setIsTocPinned] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(TOC_PINNED_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : false;
-    } catch {
-      return false;
-    }
-  });
-  const [isTocHovered, setIsTocHovered] = useState(false);
-  const hoverCloseTimeoutRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(TOC_PINNED_STORAGE_KEY, JSON.stringify(isTocPinned));
-    } catch {
-      // ignore storage errors
-    }
-  }, [isTocPinned]);
-
-  const handleTocMouseEnter = () => {
-    if (hoverCloseTimeoutRef.current) {
-      window.clearTimeout(hoverCloseTimeoutRef.current);
-      hoverCloseTimeoutRef.current = null;
-    }
-    setIsTocHovered(true);
-  };
-
-  const handleTocMouseLeave = () => {
-    hoverCloseTimeoutRef.current = window.setTimeout(() => {
-      setIsTocHovered(false);
-    }, 150);
-  };
-
-  const isTocPanelOpen = isTocPinned || isTocHovered;
 
   const notebook = useMemo(() => compileNotebook(chat, showPinnedOnly), [chat, showPinnedOnly]);
   const {
@@ -122,9 +83,6 @@ export function NotebookReaderView({
 
   const scrollToSection = (elementId: string) => {
     setMobileTocOpen(false);
-    if (!isTocPinned) {
-      setIsTocHovered(false);
-    }
     const el = document.getElementById(elementId);
     if (el) {
       if (scrollContainerRef.current) {
@@ -240,7 +198,9 @@ export function NotebookReaderView({
   };
 
   const handleExportPdf = () => {
-    if (printableContentRef.current) exportPdf(notebook);
+    if (printableContentRef.current && !exportPdf(notebook)) {
+      toast({ title: 'Your browser blocked the PDF', description: 'Allow pop-ups for this site, then try again.', variant: 'destructive' });
+    }
   };
 
   const isEmpty =
@@ -273,240 +233,7 @@ export function NotebookReaderView({
       ref={scrollContainerRef}
       className="relative flex-1 min-h-0 overflow-y-auto bg-background"
     >
-      {/* Notion-Style Floating Table of Contents (Left Edge Rail + Origin-Aware Hover/Pin Popover) */}
-      <div
-        onMouseEnter={handleTocMouseEnter}
-        onMouseLeave={handleTocMouseLeave}
-        className="hidden lg:block sticky top-6 z-30 h-0 w-fit pl-3 md:pl-5 print:hidden"
-      >
-        {/* Minimized Notion Line Rail */}
-        <button
-          type="button"
-          aria-label="Open Table of Contents"
-          aria-expanded={isTocPanelOpen}
-          onClick={() => setIsTocPinned(true)}
-          className={`group flex flex-col gap-2 rounded-lg py-2.5 px-2 transition-[opacity,transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
-            isTocPanelOpen
-              ? 'opacity-0 pointer-events-none -translate-x-1.5'
-              : 'opacity-100 hover:bg-muted/60'
-          }`}
-        >
-          {railItems.slice(0, 28).map((item) => {
-            const isActive = activeScrollId === item.id;
-            const widthClass =
-              item.level === 1
-                ? 'w-4'
-                : item.level === 2
-                  ? 'w-3 ml-1'
-                  : 'w-2 ml-2';
-            return (
-              <span
-                key={item.id}
-                className={`block h-[2px] rounded-full transition-[background-color,transform] duration-150 ease-out ${widthClass} ${
-                  isActive
-                    ? 'bg-foreground scale-x-110'
-                    : 'bg-muted-foreground/35 group-hover:bg-muted-foreground/60'
-                }`}
-              />
-            );
-          })}
-        </button>
-
-        {/* Expanded Notion TOC Panel */}
-        <aside
-          aria-label="Table of Contents"
-          className={`absolute left-3 md:left-5 top-0 w-64 rounded-xl border border-border/80 bg-card/95 backdrop-blur-md p-3.5 shadow-lg max-h-[calc(100dvh-7rem)] overflow-y-auto scrollbar-thin origin-top-left transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-            isTocPanelOpen
-              ? 'opacity-100 translate-x-0 scale-100 pointer-events-auto'
-              : 'opacity-0 -translate-x-2 scale-[0.96] pointer-events-none'
-          }`}
-        >
-          <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border/50 pb-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              Contents
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (isTocPinned) {
-                  setIsTocPinned(false);
-                  setIsTocHovered(false);
-                } else {
-                  setIsTocPinned(true);
-                }
-              }}
-              className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-xs transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.95] ${
-                isTocPinned
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-              title={isTocPinned ? 'Minimize to rail' : 'Keep open'}
-              aria-label={isTocPinned ? 'Minimize table of contents' : 'Keep table of contents open'}
-            >
-              {isTocPinned ? (
-                <ChevronsLeft className="h-3.5 w-3.5" />
-              ) : (
-                <Pin className="h-3 w-3" />
-              )}
-            </button>
-          </div>
-
-          <nav className="space-y-3 text-xs">
-            {chapters.length > 0 && (
-              <ul className="space-y-1">
-                {chapters.map((ch) => {
-                  const chSectionId = `notebook-chapter-${ch.id}`;
-                  const isChActive = activeScrollId === chSectionId;
-                  const hasChildren =
-                    ch.subheadings.length > 0 || ch.followUps.length > 0;
-                  const isCollapsed = collapsedTocChapters.has(ch.id);
-
-                  return (
-                    <li key={ch.id} className="space-y-0.5">
-                      <div className="flex items-start gap-0.5">
-                        {hasChildren && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedTocChapters((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(ch.id)) next.delete(ch.id);
-                                else next.add(ch.id);
-                                return next;
-                              })
-                            }
-                            className="mt-0.5 flex h-5 w-4 shrink-0 items-center justify-center rounded text-muted-foreground transition-[color,transform] duration-150 ease-out hover:text-foreground active:scale-[0.95]"
-                            aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
-                          >
-                            {isCollapsed ? (
-                              <ChevronRight className="h-3 w-3" />
-                            ) : (
-                              <ChevronDown className="h-3 w-3" />
-                            )}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => scrollToSection(chSectionId)}
-                          className={`flex-1 rounded px-1.5 py-1 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] line-clamp-2 ${
-                            isChActive
-                              ? 'bg-muted font-medium text-foreground'
-                              : 'text-foreground/85 hover:bg-muted/60 hover:text-foreground'
-                          }`}
-                        >
-                          {ch.aiItem.explanation?.title}
-                        </button>
-                      </div>
-
-                      {hasChildren && !isCollapsed && (
-                        <ul className="ml-2 space-y-0.5 border-l border-border/60 pl-2">
-                          {ch.subheadings.map((sub) => {
-                            const isSubActive = activeScrollId === sub.id;
-                            return (
-                              <li key={sub.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => scrollToSection(sub.id)}
-                                  className={`w-full rounded px-1.5 py-0.5 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] line-clamp-1 ${
-                                    isSubActive
-                                      ? 'bg-muted font-medium text-foreground'
-                                      : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                                  }`}
-                                >
-                                  {sub.text}
-                                </button>
-                              </li>
-                            );
-                          })}
-                          {ch.followUps.map((fu) => {
-                            const fuId = `notebook-followup-${fu.id}`;
-                            const isFuActive = activeScrollId === fuId;
-                            return (
-                              <li key={fu.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => scrollToSection(fuId)}
-                                  className={`w-full rounded px-1.5 py-0.5 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] line-clamp-1 ${
-                                    isFuActive
-                                      ? 'bg-muted font-medium text-foreground'
-                                      : 'text-muted-foreground/85 hover:bg-muted/50 hover:text-foreground'
-                                  }`}
-                                >
-                                  ↳ {fu.explanation?.title || fu.question}
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {conceptTabs.length > 0 && (
-              <div className="pt-2 border-t border-border/50">
-                <p className="mb-1 px-1.5 text-xs font-medium text-muted-foreground">
-                  Concepts
-                </p>
-                <ul className="space-y-0.5">
-                  {conceptTabs.map((ct) => {
-                    const ctId = `notebook-concept-${ct.id}`;
-                    const isCtActive = activeScrollId === ctId;
-                    return (
-                      <li key={ct.id}>
-                        <button
-                          type="button"
-                          onClick={() => scrollToSection(ctId)}
-                          className={`w-full rounded px-1.5 py-0.5 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] line-clamp-1 ${
-                            isCtActive
-                              ? 'bg-muted font-medium text-foreground'
-                              : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                          }`}
-                        >
-                          {ct.explanation?.title || ct.term}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {(glossaryTerms.length > 0 || allCitedRefs.length > 0) && (
-              <div className="pt-2 border-t border-border/50 space-y-0.5">
-                {glossaryTerms.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('notebook-glossary')}
-                    className={`w-full rounded px-1.5 py-1 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] ${
-                      activeScrollId === 'notebook-glossary'
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                    }`}
-                  >
-                    Glossary ({glossaryTerms.length})
-                  </button>
-                )}
-                {allCitedRefs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('notebook-sources')}
-                    className={`w-full rounded px-1.5 py-1 text-left transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.99] ${
-                      activeScrollId === 'notebook-sources'
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                    }`}
-                  >
-                    Sources ({allCitedRefs.length})
-                  </button>
-                )}
-              </div>
-            )}
-          </nav>
-        </aside>
-      </div>
+      <ReaderContents notebook={notebook} railItems={railItems} activeId={activeScrollId} onGo={scrollToSection} />
 
       {/* Centered Editorial Column (matches ConceptView & FollowUpView 46rem measure) */}
       <div>
@@ -744,68 +471,16 @@ export function NotebookReaderView({
                 {/* Follow-Up Notes attached to this Chapter */}
                 {ch.followUps.length > 0 && (
                   <div className="space-y-4 pl-4 md:pl-6 border-l border-border">
-                    {ch.followUps.map((fu) => {
-                      const fuSectionId = `notebook-followup-${fu.id}`;
-                      const isFuHighlighted = highlightedSectionId === fuSectionId;
-
-                      return (
-                        <aside
-                          key={fu.id}
-                          id={fuSectionId}
-                          className={`scroll-mt-6 rounded-2xl border bg-card px-5 py-6 transition-colors duration-200 ease-out md:px-10 md:py-8 ${
-                            isFuHighlighted ? 'border-primary' : 'border-border/60'
-                          }`}
-                        >
-                          <div className="mb-4 flex items-center justify-between gap-4">
-                            <h3 className="font-serif text-2xl font-semibold tracking-[-0.01em] text-foreground">
-                              {fu.explanation?.title || fu.question}
-                            </h3>
-                            <button
-                              type="button"
-                              onClick={() => onJumpToTab(fu.id)}
-                              className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground print:hidden"
-                              title="Open in isolated tab"
-                            >
-                              <span>Open tab</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </button>
-                          </div>
-
-                          <figure className="mb-6 rounded-xl bg-muted/50 px-4 py-3.5">
-                            <blockquote className="mb-2 line-clamp-3 font-serif text-sm italic leading-relaxed text-foreground/80">
-                              “{fu.selectedText}”
-                            </blockquote>
-                            <p className="border-t border-border/60 pt-2 text-xs font-medium text-foreground">
-                              Q: {fu.question}
-                            </p>
-                          </figure>
-
-                          {fu.explanation ? (
-                            <SelectableAnswer
-                              title={fu.explanation.title}
-                              content={fu.explanation.answerMarkdown}
-                              terms={fu.explanation.terms}
-                              onTermClick={(term, snippet) =>
-                                handleReaderTermClick(term, snippet, fu.id)
-                              }
-                              onFollowUp={(selectedText, question, answerContext) =>
-                                handleReaderFollowUp(
-                                  selectedText,
-                                  question,
-                                  answerContext,
-                                  fu.id
-                                )
-                              }
-                            />
-                          ) : (
-                            <div className="flex items-center gap-3 py-4 text-sm text-muted-foreground">
-                              <PenWriter variant="line" className="shrink-0" />
-                              <span>Answering your follow-up…</span>
-                            </div>
-                          )}
-                        </aside>
-                      );
-                    })}
+                    {ch.followUps.map((fu) => (
+                      <ReaderFollowUp
+                        key={fu.id}
+                        followUp={fu}
+                        isHighlighted={highlightedSectionId === `notebook-followup-${fu.id}`}
+                        onOpenTab={() => onJumpToTab(fu.id)}
+                        onTermClick={(term, snippet) => handleReaderTermClick(term, snippet, fu.id)}
+                        onFollowUp={(selectedText, question, answerContext) => handleReaderFollowUp(selectedText, question, answerContext, fu.id)}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
@@ -965,64 +640,16 @@ export function NotebookReaderView({
 
                     {childFollowUps.length > 0 && (
                       <div className="space-y-4 pl-4 md:pl-6 border-l border-border">
-                        {childFollowUps.map((fu) => {
-                          const fuSectionId = `notebook-followup-${fu.id}`;
-                          const isFuHighlighted = highlightedSectionId === fuSectionId;
-                          return (
-                            <aside
-                              key={fu.id}
-                              id={fuSectionId}
-                              className={`scroll-mt-6 rounded-2xl border bg-card px-5 py-6 transition-colors duration-200 ease-out md:px-10 md:py-8 ${
-                                isFuHighlighted ? 'border-primary' : 'border-border/60'
-                              }`}
-                            >
-                              <div className="mb-4 flex items-center justify-between gap-4">
-                                <h4 className="font-serif text-xl font-semibold text-foreground">
-                                  {fu.explanation?.title || fu.question}
-                                </h4>
-                                <button
-                                  type="button"
-                                  onClick={() => onJumpToTab(fu.id)}
-                                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"
-                                >
-                                  <span>Open tab</span>
-                                  <ExternalLink className="h-3 w-3" />
-                                </button>
-                              </div>
-                              <figure className="mb-5 rounded-xl bg-muted/50 px-4 py-3">
-                                <blockquote className="mb-2 line-clamp-3 font-serif text-sm italic text-foreground/80">
-                                  “{fu.selectedText}”
-                                </blockquote>
-                                <p className="border-t border-border/60 pt-2 text-xs font-medium text-foreground">
-                                  Q: {fu.question}
-                                </p>
-                              </figure>
-                              {fu.explanation ? (
-                                <SelectableAnswer
-                                  title={fu.explanation.title}
-                                  content={fu.explanation.answerMarkdown}
-                                  terms={fu.explanation.terms}
-                                  onTermClick={(term, snippet) =>
-                                    handleReaderTermClick(term, snippet, ct.id)
-                                  }
-                                  onFollowUp={(selectedText, question, answerContext) =>
-                                    handleReaderFollowUp(
-                                      selectedText,
-                                      question,
-                                      answerContext,
-                                      ct.id
-                                    )
-                                  }
-                                />
-                              ) : (
-                                <div className="flex items-center gap-3 py-4 text-sm text-muted-foreground">
-                                  <PenWriter variant="line" className="shrink-0" />
-                                  <span>Answering your follow-up…</span>
-                                </div>
-                              )}
-                            </aside>
-                          );
-                        })}
+                        {childFollowUps.map((fu) => (
+                          <ReaderFollowUp
+                            key={fu.id}
+                            followUp={fu}
+                            isHighlighted={highlightedSectionId === `notebook-followup-${fu.id}`}
+                            onOpenTab={() => onJumpToTab(fu.id)}
+                            onTermClick={(term, snippet) => handleReaderTermClick(term, snippet, ct.id)}
+                            onFollowUp={(selectedText, question, answerContext) => handleReaderFollowUp(selectedText, question, answerContext, ct.id)}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -1037,44 +664,16 @@ export function NotebookReaderView({
               <h2 className="border-b border-border pb-3 font-serif text-2xl font-semibold tracking-[-0.01em] text-foreground">
                 Follow-Ups
               </h2>
-              {orphanFollowUps.map((fu) => {
-                const fuSectionId = `notebook-followup-${fu.id}`;
-                const isFuHighlighted = highlightedSectionId === fuSectionId;
-                return (
-                  <article
-                    key={fu.id}
-                    id={fuSectionId}
-                    className={`scroll-mt-6 rounded-2xl border bg-card px-5 py-6 transition-colors duration-200 ease-out md:px-10 md:py-8 ${
-                      isFuHighlighted ? 'border-primary' : 'border-border/60'
-                    }`}
-                  >
-                  <figure className="mb-5 rounded-xl bg-muted/50 px-4 py-3">
-                    <blockquote className="mb-2 font-serif text-sm italic text-foreground/80">
-                      “{fu.selectedText}”
-                    </blockquote>
-                    <p className="border-t border-border/60 pt-2 text-xs font-medium text-foreground">
-                      Q: {fu.question}
-                    </p>
-                  </figure>
-                  {fu.explanation && (
-                    <SelectableAnswer
-                      title={fu.explanation.title}
-                      header={
-                        <h3 className="mb-4 font-serif text-2xl font-semibold text-foreground">
-                          {fu.explanation.title}
-                        </h3>
-                      }
-                      content={fu.explanation.answerMarkdown}
-                      terms={fu.explanation.terms}
-                      onTermClick={(term, snippet) => handleReaderTermClick(term, snippet)}
-                      onFollowUp={(selectedText, question, answerContext) =>
-                        handleReaderFollowUp(selectedText, question, answerContext)
-                      }
-                    />
-                  )}
-                </article>
-              );
-            })}
+              {orphanFollowUps.map((fu) => (
+                <ReaderFollowUp
+                  key={fu.id}
+                  followUp={fu}
+                  isHighlighted={highlightedSectionId === `notebook-followup-${fu.id}`}
+                  onOpenTab={() => onJumpToTab(fu.id)}
+                  onTermClick={(term, snippet) => handleReaderTermClick(term, snippet)}
+                  onFollowUp={(selectedText, question, answerContext) => handleReaderFollowUp(selectedText, question, answerContext)}
+                />
+              ))}
             </section>
           )}
 
