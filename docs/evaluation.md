@@ -24,15 +24,16 @@ The first column is how the app used to work. Long answers drowned out the new q
 | Real quotes accepted | 256 of 256 |
 | Wrong page number corrected | 256 of 256 |
 | Quotes with one word changed, flagged | 253 of 253 |
+| Quotes starting partway into a word ("able" from "unable"), flagged | 116 of 116 |
 
 The same for every line of code or maths in the book:
 
 | Citation check, 1,305 lines | |
 |---|---|
 | Real lines accepted | 1,286 of 1,305 |
-| Lines with one operator or decimal point changed, flagged | 1,302 of 1,305 |
+| Lines with one operator or decimal point changed, flagged | 1,303 of 1,305 |
 
-The rejected lines, such as `t = [1, 2, 3]`, are too short to prove where they came from. The three that got through are not mistakes: changing `<` to `>` in `if word < 'banana'` gives a line that is also on that page.
+The rejected lines, such as `t = [1, 2, 3]`, are too short to prove where they came from. The two that got through are not mistakes: changing `<` to `>` in `if word < 'banana'` gives a line that is also on that page.
 
 These checks show a quote is really in the lecture. They can't show that it supports what the answer says.
 

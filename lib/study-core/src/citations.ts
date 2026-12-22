@@ -59,6 +59,18 @@ function meaningOf(gap: string, before: string, after: string): string {
   return /^-*$/.test(kept) && !/\d/.test(before + after) ? "" : kept;
 }
 
+/** Whether a cut at `at` goes through a word or a number. Letters of scripts written without spaces don't count. */
+function splitsWord(text: string, at: number): boolean {
+  const [before, after] = [text.slice(Math.max(0, at - 2), at), text.slice(at, at + 2)];
+  return (
+    /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]$/u.test(before) && /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u.test(after)
+  ) || (/\d$/.test(before) && /^[.,]?\d/.test(after)) || (/\d[.,]$/.test(before) && /^\d/.test(after));
+}
+
+/** Whether the number starting at `at` has a minus sign. */
+const isNegative = (text: string, at: number) =>
+  /\d/.test(text[at]) && /(?:(?:^|[\s([])[-\u2212\u2013]|[=<>≤≥≠(]\s*[-\u2212\u2013]\s*)$/.test(text.slice(Math.max(0, at - 12), at));
+
 /** Finds a quote in a page's text. A quote shortened with "…" matches when its pieces appear in order. */
 export function locateQuote(text: string, quote: string): { start: number; end: number } | null {
   const pieces = quote
@@ -77,8 +89,12 @@ export function locateQuote(text: string, quote: string): { start: number; end: 
 
   let from = 0;
   let first = -1;
-  for (const { piece, folded, at } of pieces) {
+  for (const [index, { piece, folded, at }] of pieces.entries()) {
+    const isLast = index === pieces.length - 1 && !/(?:…|\.{3})\W*$/.test(quote);
     const saysTheSame = (found: number) => {
+      const start = page.at[found];
+      if (index === 0 && (splitsWord(text, start) || isNegative(text, start) !== isNegative(piece, at[0]))) return false;
+      if (isLast && splitsWord(text, page.at[found + folded.length - 1] + 1)) return false;
       for (let i = 0; i < folded.length - 1; i++) {
         if (gapAfter(piece, { folded, at }, i) !== gapAfter(text, page, found + i)) return false;
       }

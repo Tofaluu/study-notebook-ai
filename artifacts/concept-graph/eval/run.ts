@@ -97,3 +97,8 @@ console.log(`  quotes with one word changed, flagged  ${percent(caught.length, a
 console.log(`  lines of code or maths accepted        ${percent(linesKept.length, lines.length)} (${linesKept.length}/${lines.length})`);
 console.log(`  the same with one operator or decimal point changed, flagged  ${percent(resignedCaught.length, resigned.length)} (${resignedCaught.length}/${resigned.length})`);
 for (const { pageNumber, quote } of resigned.filter((line) => !resignedCaught.includes(line)).slice(0, 8)) console.log(`    missed on page ${pageNumber}: ${quote}`);
+
+// Losing the start of a word can reverse it, as in "unable" and "able"
+const cut = sample.flatMap(({ pageNumber, quote }) => (/^\p{L}{4}/u.test(quote) ? [{ pageNumber, quote: quote.slice(2) }] : []));
+const cutCaught = cut.filter(({ quote, pageNumber }) => !check(quote, pageNumber)?.verified);
+console.log(`  quotes starting partway into a word, flagged  ${percent(cutCaught.length, cut.length)} (${cutCaught.length}/${cut.length})`);
