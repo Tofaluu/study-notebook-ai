@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { LectureSource, PageReference } from '@workspace/api-client-react';
 import { locateQuote } from '@workspace/study-core';
+import { PdfPageView } from './PdfPageView';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface SourcePageContextValue {
@@ -83,11 +84,25 @@ function SourcePagePanel({ source, pageNumber, excerpt, onTurn, onClose }: Sourc
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const asText = text ? (
+    <p className="whitespace-pre-line break-words font-serif text-base leading-[1.75] text-foreground/90">
+      {quote ? (
+        <>
+          {text.slice(0, quote.start)}
+          <mark ref={markRef} className="rounded-sm bg-primary/20 px-0.5 text-foreground">{text.slice(quote.start, quote.end)}</mark>
+          {text.slice(quote.end)}
+        </>
+      ) : text}
+    </p>
+  ) : (
+    <p className="text-sm text-muted-foreground">No text could be read from this page.</p>
+  );
+
   return (
     <aside
       role="dialog"
       aria-label={`${source.name}, page ${pageNumber}`}
-      className="fixed inset-x-0 bottom-0 z-50 flex h-[62dvh] flex-col rounded-t-2xl border border-border bg-card shadow-[0_-12px_40px_rgb(0,0,0,0.16)] animate-in slide-in-from-bottom-8 fade-in duration-200 ease-out md:inset-y-3 md:left-auto md:right-3 md:h-auto md:w-[26rem] md:rounded-2xl md:shadow-[0_16px_50px_rgb(0,0,0,0.18)] md:slide-in-from-bottom-0 md:slide-in-from-right-8"
+      className="fixed inset-x-0 bottom-0 z-50 flex h-[62dvh] flex-col rounded-t-2xl border border-border bg-card shadow-[0_-12px_40px_rgb(0,0,0,0.16)] animate-in slide-in-from-bottom-8 fade-in duration-200 ease-out md:inset-y-3 md:left-auto md:right-3 md:h-auto md:w-[30rem] md:rounded-2xl md:shadow-[0_16px_50px_rgb(0,0,0,0.18)] md:slide-in-from-bottom-0 md:slide-in-from-right-8"
     >
       <header className="flex items-center gap-1 border-b border-border/60 py-2 pl-5 pr-2">
         <div className="min-w-0 flex-1">
@@ -104,22 +119,12 @@ function SourcePagePanel({ source, pageNumber, excerpt, onTurn, onClose }: Sourc
           <X className="h-4 w-4" strokeWidth={1.75} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {source.type === 'image' && source.base64Data ? (
           <img src={source.base64Data} alt={source.name} className="w-full rounded-lg border border-border/60" />
-        ) : text ? (
-          <p className="whitespace-pre-line break-words font-serif text-base leading-[1.75] text-foreground/90">
-            {quote ? (
-              <>
-                {text.slice(0, quote.start)}
-                <mark ref={markRef} className="rounded-sm bg-primary/20 px-0.5 text-foreground">{text.slice(quote.start, quote.end)}</mark>
-                {text.slice(quote.end)}
-              </>
-            ) : text}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">No text could be read from this page.</p>
-        )}
+        ) : source.type === 'pdf' ? (
+          <PdfPageView source={source} pageNumber={pageNumber} excerpt={excerpt}>{asText}</PdfPageView>
+        ) : asText}
       </div>
     </aside>
   );

@@ -96,6 +96,7 @@ export function createEmptyChat(): Chat {
 import { supabase } from './supabase';
 import { del } from 'idb-keyval';
 import { createDemoChat } from './demo';
+import { dropUnusedPdfs } from './pdf-files';
 import { createCloudSync, worthKeeping, type SyncStatus } from './sync';
 
 const toRow = (chat: Chat, userId: string) => ({
@@ -149,6 +150,12 @@ async function getSignedInUser() {
 }
 
 export async function loadAppState(): Promise<AppState> {
+  const state = await readAppState();
+  if (!state.loadFailed) void dropUnusedPdfs(state.chats.flatMap((chat) => chat.sources)).catch(console.error);
+  return state;
+}
+
+async function readAppState(): Promise<AppState> {
   try {
     let activeChatId = await get<string | null>(ACTIVE_CHAT_KEY);
 

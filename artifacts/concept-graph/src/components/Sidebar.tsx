@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { FileText, Trash2, UploadCloud, Loader2, Plus, Edit2, Settings, MoreHorizontal, User, Check, X, Search, Folder, ChevronRight, ChevronDown } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Chat, type NotebookAccentDot } from '@/lib/db';
+import { dropUnusedPdfs, keepPdf } from '@/lib/pdf-files';
 import type { LectureSource } from '@workspace/api-client-react';
 import { MAX_SOURCE_CHARS, sourceLength } from '@workspace/study-core';
 import {
@@ -299,8 +300,10 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
             unreadable.push(file.name);
             continue;
           }
+          const id = crypto.randomUUID();
+          await keepPdf(id, file);
           newSources.push({
-            id: crypto.randomUUID(),
+            id,
             name: file.name,
             type: 'pdf' as const,
             text: extracted.text,
@@ -923,6 +926,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
                 const { supabase } = await import('@/lib/supabase');
                 const { clearLocalChats } = await import('@/lib/db');
                 await clearLocalChats();
+                await dropUnusedPdfs([]);
                 await supabase.auth.signOut();
                 window.location.reload();
               }}

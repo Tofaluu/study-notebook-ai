@@ -2,6 +2,9 @@ import type { PageReference } from '@workspace/api-client-react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { useSourcePage } from './SourcePagePanel';
 
+// The PDF reader is large, so it starts loading when someone reaches for a citation
+const preloadReader = () => void import('@/lib/pdf');
+
 /** The lecture pages an answer drew from. Each one opens its page with the quote marked. */
 export function SourcesCited({ refs }: { refs?: PageReference[] }) {
   const { canOpen, openPage } = useSourcePage();
@@ -16,6 +19,7 @@ export function SourcesCited({ refs }: { refs?: PageReference[] }) {
               type="button"
               disabled={!canOpen(ref)}
               onClick={() => openPage(ref)}
+              onPointerEnter={preloadReader}
               className="group/cite w-full rounded-lg px-3 py-3 text-left text-sm transition-colors enabled:hover:bg-foreground/5 disabled:cursor-default"
             >
               <span className="flex items-center gap-2 font-semibold text-foreground">
@@ -54,6 +58,7 @@ export function SourceLink({ source }: { source: PageReference }) {
       type="button"
       disabled={!canOpen(source)}
       onClick={() => openPage(source)}
+      onPointerEnter={preloadReader}
       className="mt-2 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-accent-foreground enabled:hover:underline"
     >
       <span className="truncate">{source.sourceName}</span>
