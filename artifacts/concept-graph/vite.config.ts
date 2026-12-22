@@ -81,6 +81,17 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // These change far less often than the app, so a deploy doesn't make visitors download them again
+        manualChunks(id) {
+          if (id.includes('/katex/')) return 'katex';
+          if (id.includes('/@supabase/')) return 'supabase';
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port,
