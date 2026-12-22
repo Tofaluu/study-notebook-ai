@@ -2,7 +2,6 @@ import type { LectureSource } from "@workspace/api-zod";
 import { repairEscapedNewlines, MAX_SOURCE_CHARS, pageHeader, selectPages } from "@workspace/study-core";
 import type { ImageInput, JsonSchema } from "./types";
 
-
 type JsonObject = Record<string, unknown>;
 
 function isObject(value: unknown): value is JsonObject {
@@ -28,40 +27,26 @@ export function stripAdditionalProperties(schema: unknown): unknown {
 }
 
 /**
- * Repairs the most common ways models drift from the requested shape (missing
- * arrays, wrong types, or echoing the JSON schema itself instead of an
- * instance) so the strict Zod response parse that follows succeeds.
+ * Repairs the most common ways models drift from the requested shape (missing arrays, wrong types, or values nested
+ * inside an echo of the JSON schema) so the strict Zod parse that follows succeeds. A reply with no answer in it can't
+ * be repaired and is thrown out, so it is never saved as one.
  */
 export function normalizeExplanation(raw: unknown): unknown {
   if (!isObject(raw)) return raw;
+  const reply = isObject(raw.properties) && raw.type === "object" ? raw.properties : raw;
 
-  // The model hallucinated the JSON schema definition instead of the instance
-  if (isObject(raw.properties) && raw.type === "object") {
-    const props = raw.properties;
-    if (isObject(props.title) && props.title.type === "string") raw.title = "Response";
-    else if (typeof props.title === "string") raw.title = props.title;
-
-    if (typeof props.answerMarkdown === "string") raw.answerMarkdown = props.answerMarkdown;
-    else if (isObject(props.answerMarkdown) && props.answerMarkdown.description) {
-      raw.answerMarkdown = "Model hallucinated schema definition.";
-    }
-
-    if (Array.isArray(props.terms)) raw.terms = props.terms;
-    if (Array.isArray(props.sourceRefs)) raw.sourceRefs = props.sourceRefs;
+  if (typeof reply.answerMarkdown !== "string" || !reply.answerMarkdown.trim()) {
+    throw new SyntaxError("The reply has no answer in it");
   }
-
-  for (const key of ["terms", "sourceRefs", "prerequisiteTerms"]) {
-    if (!Array.isArray(raw[key])) raw[key] = [];
-  }
-
-  if (typeof raw.title !== "string") raw.title = "Study Explanation";
-  if (typeof raw.answerMarkdown !== "string") {
-    raw.answerMarkdown = "No explanation provided.";
-  } else {
-    raw.answerMarkdown = repairEscapedNewlines(raw.answerMarkdown);
-  }
-
-  return raw;
+  const listOf = (key: string) => (Array.isArray(reply[key]) ? reply[key] : []);
+  return {
+    ...reply,
+    title: typeof reply.title === "string" ? reply.title : "Study Explanation",
+    answerMarkdown: repairEscapedNewlines(reply.answerMarkdown),
+    terms: listOf("terms"),
+    sourceRefs: listOf("sourceRefs"),
+    prerequisiteTerms: listOf("prerequisiteTerms"),
+  };
 }
 
 /**
