@@ -5,6 +5,9 @@ import {
   getExplainSelectedPassageUrl,
   getExplainStudyTopicUrl,
   getExplainTechnicalConceptUrl,
+  getQuizConceptUrl,
+  type ConceptQuiz,
+  type ConceptQuizInput,
   type SelectedPassageExplanation,
   type SelectedPassageInput,
   type StudyExplanation,
@@ -136,3 +139,4 @@ export const useConceptAnswer = () =>
   useStudyStream<TechnicalConceptInput, TechnicalConceptExplanation>(getExplainTechnicalConceptUrl());
 export const useFollowUpAnswer = () =>
   useStudyStream<SelectedPassageInput, SelectedPassageExplanation>(getExplainSelectedPassageUrl());
+export const useConceptQuiz = () => useStudyStream<ConceptQuizInput, ConceptQuiz>(getQuizConceptUrl());

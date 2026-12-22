@@ -1,5 +1,5 @@
 import { get, set } from 'idb-keyval';
-import type { LectureSource, StudyExplanation, TechnicalConceptExplanation, SelectedPassageExplanation, StudyModel } from '@workspace/api-client-react';
+import type { LectureSource, StudyExplanation, TechnicalConceptExplanation, SelectedPassageExplanation, StudyModel, QuizQuestion } from '@workspace/api-client-react';
 
 export interface HistoryItem {
   id: string;
@@ -36,6 +36,8 @@ export interface ConceptTab extends BaseTab {
   contextSnippet: string;
   model?: StudyModel;
   explanation?: TechnicalConceptExplanation;
+  /** One pick per question; null until it is answered */
+  quiz?: { questions: QuizQuestion[]; picks: Array<number | null> };
 }
 
 export interface FollowUpTab extends BaseTab {

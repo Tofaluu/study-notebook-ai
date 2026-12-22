@@ -45,3 +45,20 @@ export function SourcesCited({ refs }: { refs?: PageReference[] }) {
     </section>
   );
 }
+
+/** One citation in a line of text's worth of space. */
+export function SourceLink({ source }: { source: PageReference }) {
+  const { canOpen, openPage } = useSourcePage();
+  return (
+    <button
+      type="button"
+      disabled={!canOpen(source)}
+      onClick={() => openPage(source)}
+      className="mt-2 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-accent-foreground enabled:hover:underline"
+    >
+      <span className="truncate">{source.sourceName}</span>
+      <span className="shrink-0">p. {source.pageNumber}</span>
+      {canOpen(source) && <ArrowUpRight className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />}
+    </button>
+  );
+}

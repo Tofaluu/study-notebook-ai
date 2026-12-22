@@ -251,6 +251,40 @@ describe("POST /api/study/concepts/explain", () => {
   });
 });
 
+describe("POST /api/study/concepts/quiz", () => {
+  const ask = () =>
+    post(
+      "/study/concepts/quiz",
+      { term: "Stack", answerMarkdown: "A stack is LIFO.", model: "gemini-3.8-flash", sources: [lecture] },
+      { "x-gemini-api-key": "key" },
+    );
+  const lecture = { id: "s1", name: "L1.pdf", type: "pdf", text: "", pageCount: 1, pages: [{ pageNumber: 1, text: "A stack is last in, first out." }] };
+  const good = {
+    question: "Which item leaves first?",
+    correctOption: "The newest",
+    wrongOptions: ["The oldest", "The largest", "Any"],
+    explanation: "Last in, first out.",
+    sourceRefs: [{ sourceId: "s1", sourceName: "L1.pdf", pageNumber: 9, excerpt: "last in, first out" }],
+  };
+  const replyWith = (questions: unknown[]) =>
+    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questions }) }] } }] });
+
+  it("keeps the usable questions and checks their citations", async () => {
+    replyWith([good, { ...good, wrongOptions: ["The newest"] }]);
+    const { questions } = (await (await ask()).json()) as { questions: Array<{ options: string[]; answerIndex: number; sourceRefs: unknown[] }> };
+    expect(questions).toHaveLength(1);
+    expect(questions[0].options[questions[0].answerIndex]).toBe("The newest");
+    expect(questions[0].sourceRefs).toEqual([expect.objectContaining({ pageNumber: 1, verified: true })]);
+  });
+
+  it("is an error when no question is usable", async () => {
+    replyWith([]);
+    const response = await ask();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ code: "bad_reply" });
+  });
+});
+
 describe("POST /api/study/follow-ups/explain", () => {
   it("requires both a selection and a question", async () => {
     const response = await post("/study/follow-ups/explain", { selectedText: "x", question: " ", sources: [] });

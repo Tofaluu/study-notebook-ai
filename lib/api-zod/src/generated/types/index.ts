@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './conceptQuiz';
+export * from './conceptQuizInput';
 export * from './errorResponse';
 export * from './explainableTerm';
 export * from './healthStatus';
@@ -13,6 +15,7 @@ export * from './lecturePage';
 export * from './lectureSource';
 export * from './lectureSourceType';
 export * from './pageReference';
+export * from './quizQuestion';
 export * from './selectedPassageExplanation';
 export * from './selectedPassageInput';
 export * from './studyExplanation';

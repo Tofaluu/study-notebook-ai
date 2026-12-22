@@ -23,7 +23,8 @@
 ## Features
 
 - **Clickable concepts.** The model returns the technical terms it used alongside its answer. The client underlines them, and clicking one opens a dedicated explanation tab. Concept pages list their own prerequisite terms, so you can drill down as far as you need.
-- **Concept map.** Every notebook builds a map of its ideas, with your questions on top and the foundations at the bottom. It marks what you have opened and suggests what to learn next: the unopened concept that most of the others build on.
+- **Concept map.** Every notebook builds a map of its ideas, with your questions on top and the foundations at the bottom. It shows what you have opened, what you know and what to go over again, and suggests what to do next.
+- **Check yourself.** Every concept page ends with three questions. Each answer explains why and links to the lecture page behind it, and the result goes on the map.
 - **Highlight-to-ask follow-ups.** Select any text in an answer (math included; KaTeX is converted back to readable text), choose **Ask about this**, and ask a question scoped to that passage. Each follow-up opens in its own tab, nested under the concept page it came from.
 - **Compiled Notebook Reader & LaTeX PDF export.** Click **Read Notebook** to assemble your entire session—chat chapters, inline follow-up notes, concept deep-dives, a consolidated glossary, and cited lecture excerpts—into one continuous study guide with a Notion-style floating Table of Contents, `.md` export, and a Computer Modern LaTeX-style course notes PDF export.
 - **Grounded in your lectures.** PDFs and pasted images are parsed page by page in the browser, and every quote from a PDF is checked against its page before you see it. Click a citation to read that page with the quote highlighted.
@@ -93,7 +94,7 @@ lib/
   api-spec/          openapi.yaml + Orval config (source of truth)
   api-zod/           generated Zod schemas used by the server
   api-client-react/  generated client types, plus the fetch layer (keys, auth, cold starts)
-  study-core/        citation checking, stream parsing and the concept map; plain, tested functions
+  study-core/        citation checking, stream parsing and the concept map, page ranking and quizzes; plain, tested functions
 ```
 
 ## Running locally
@@ -118,8 +119,8 @@ Open http://localhost:5173. The demo notebook works immediately; add an OpenAI, 
 
 ```bash
 pnpm run typecheck     # all packages
-pnpm run test          # Vitest: citations, streaming, concept map, provider adapters, API routes, billing, exports
-pnpm run test:e2e      # Playwright: demo, asking, retry and stop, PDF upload, follow-ups, map, phone layout
+pnpm run test          # Vitest: citations, streaming, concept map, page ranking, quizzes, cloud saves, provider adapters, API routes, billing, exports
+pnpm run test:e2e      # Playwright: demo, asking, retry and stop, PDF upload, follow-ups, map, quizzes, phone layout
 ```
 
 Regenerate the client hooks and server schemas after editing the spec:

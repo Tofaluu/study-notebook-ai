@@ -200,3 +200,8 @@
     animation-iteration-count: infinite !important;
   }
 }
+
+/* A concept on the map that has been opened. Solid, so the lines behind don't show through */
+.map-tint {
+  background-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-background));
+}

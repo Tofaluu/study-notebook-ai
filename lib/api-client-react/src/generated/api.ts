@@ -20,6 +20,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ConceptQuiz,
+  ConceptQuizInput,
   ErrorResponse,
   HealthStatus,
   SelectedPassageExplanation,
@@ -309,6 +311,94 @@ export const useExplainTechnicalConcept = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getExplainTechnicalConceptMutationOptions(options));
+    }
+
+export const getQuizConceptUrl = () => {
+
+
+
+
+  return `/api/study/concepts/quiz`
+}
+
+/**
+ * @summary Write a few questions that check one concept
+ */
+export const quizConcept = async (conceptQuizInput: ConceptQuizInput, options?: Parameters<typeof customFetch>[1]): Promise<ConceptQuiz> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ConceptQuiz>(getQuizConceptUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(conceptQuizInput)
+  }
+);}
+
+
+
+
+
+export const getQuizConceptMutationKey = () => ['quizConcept'] as const;
+
+export const getQuizConceptMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quizConcept>>, TError,QuizConceptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof quizConcept>>, TError,QuizConceptMutationVariables, TContext> => {
+
+const mutationKey = getQuizConceptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quizConcept>>, QuizConceptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  quizConcept(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuizConceptMutationResult = NonNullable<Awaited<ReturnType<typeof quizConcept>>>
+    export type QuizConceptMutationBody = BodyType<ConceptQuizInput>
+    export type QuizConceptMutationError = ErrorType<ErrorResponse>
+    export type QuizConceptMutationVariables = {data: BodyType<ConceptQuizInput>}
+
+    /**
+ * @summary Write a few questions that check one concept
+ */
+export const useQuizConcept = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quizConcept>>, TError,QuizConceptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof quizConcept>>,
+        TError,
+        QuizConceptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuizConceptMutationOptions(options));
     }
 
 export const getExplainSelectedPassageUrl = () => {

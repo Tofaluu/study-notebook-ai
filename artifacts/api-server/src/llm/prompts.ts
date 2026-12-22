@@ -60,6 +60,22 @@ LECTURE SOURCES:
 ${formatSources(sources, `${question} ${selectedText}`) || "No lecture sources were uploaded."}`;
 }
 
+export function buildConceptQuizPrompt(term: string, answerMarkdown: string, sources: LectureSource[]): string {
+  return `You are a patient tutor checking whether a student understood the page they just read about "${term}".
+
+THE PAGE:
+"""
+${answerMarkdown}
+"""
+
+Write exactly 3 multiple-choice questions, from easier to harder. Test understanding: ask why, ask what would happen, or give a small new example to work out. Do not ask the student to recall wording. Everything needed must be on the page.
+
+For each question give one correctOption and exactly 3 wrongOptions. Wrong options must be clearly wrong to someone who understood the page, and plausible to someone who did not. Keep all options short and about the same length, and do not use "all of the above" or letters. In explanation, say in one or two sentences why the answer is right. Use $...$ for math. If a lecture page supports the answer, cite it in sourceRefs with one short verbatim excerpt; otherwise return an empty array.
+
+LECTURE SOURCES:
+${formatSources(sources, `${term} ${answerMarkdown}`) || "No lecture sources were uploaded."}`;
+}
+
 export function buildVoiceActionPrompt(transcript: string): string {
   return `You are an intelligent voice command parser and prompt refiner for an AI study notebook application.
 The user spoke a command, but browser speech-to-text is often messy and produces conversational filler words and phonetic typos (for instance: "wraplet" instead of "Replit", "see plus plus" instead of "C++", "pie torch" instead of "PyTorch").

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildConceptMap, conceptKey, edgeOfBox, layoutMap, suggestNext, type MapPage } from "./concept-map";
+import { buildConceptMap, conceptKey, edgeOfBox, gapsBetween, layoutMap, suggestNext, type MapPage } from "./concept-map";
 
 const pages: MapPage[] = [
   { id: "a1", kind: "answer", title: "Why floats are inexact", links: [{ term: "rounding error", definition: "The gap to the nearest float." }, { term: "Significand" }] },
@@ -35,14 +35,14 @@ describe("buildConceptMap", () => {
 
   it("suggests the unopened concept that most others need", () => {
     expect(suggestNext(map)?.label).toBe("rounding error");
-    expect(suggestNext(buildConceptMap([pages[1]].map((p) => ({ ...p, links: [] }))))).toBeUndefined();
   });
 });
 
+const big: MapPage[] = Array.from({ length: 30 }, (_, i) => ({
+  id: `c${i}`, kind: "concept", title: `Concept ${i}`, term: `concept ${i}x`, links: [{ term: `concept ${(i * 7) % 30}x` }, { term: `concept ${(i * 3 + 1) % 30}x` }],
+}));
+
 describe("layoutMap", () => {
-  const big: MapPage[] = Array.from({ length: 30 }, (_, i) => ({
-    id: `c${i}`, kind: "concept", title: `Concept ${i}`, term: `concept ${i}x`, links: [{ term: `concept ${(i * 7) % 30}x` }, { term: `concept ${(i * 3 + 1) % 30}x` }],
-  }));
   const map = buildConceptMap(big);
   const sizes = new Map(map.nodes.map((n, i) => [n.id, { width: 90 + (i % 5) * 30, height: 36 }]));
 
@@ -86,4 +86,31 @@ describe("layoutMap", () => {
 
 it("edgeOfBox stops lines at the border", () => {
   expect(edgeOfBox({ x: 0, y: 0, width: 100, height: 40 }, { x: 200, y: 0 })).toEqual({ x: 50, y: 0 });
+});
+
+it("suggestNext goes over weak concepts first, then new ones, then unchecked ones, and is done when all are known", () => {
+  const page = (id: string, over: object) => ({ id, kind: "concept" as const, title: id, term: id, links: [], ...over });
+  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => suggestNext(buildConceptMap(pages))?.label;
+  const [read, unopened, weak, known] = [page("read", {}), page("new", { opened: false }), page("weak", { check: "review" }), page("known", { check: "known" })];
+  expect(next(read, unopened, weak, known)).toBe("weak");
+  expect(next(read, unopened, known)).toBe("new");
+  expect(next(read, known)).toBe("read");
+  expect(next(known)).toBeUndefined();
+});
+
+it("gapsBetween takes a line past every row between two boxes without touching a box", () => {
+  for (const width of [340, 700, 1000]) {
+    const sizes = new Map(big.map((page) => [`concept:${page.term}`, { width: 110, height: 38 }]));
+    const { boxes, path } = layoutMap(buildConceptMap(big), sizes, width);
+    let passed = 0;
+    for (const edge of path) {
+      for (const { x, top, bottom } of gapsBetween(boxes.values(), boxes.get(edge.from)!, boxes.get(edge.to)!)) {
+        passed++;
+        for (const box of boxes.values()) {
+          if (box.y >= top && box.y <= bottom) expect(Math.abs(box.x - x)).toBeGreaterThan(box.width / 2);
+        }
+      }
+    }
+    expect(passed).toBeGreaterThan(0);
+  }
 });

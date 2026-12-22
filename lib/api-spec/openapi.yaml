@@ -86,6 +86,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /study/concepts/quiz:
+    post:
+      operationId: quizConcept
+      tags: [study]
+      summary: Write a few questions that check one concept
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConceptQuizInput"
+      responses:
+        "200":
+          description: Questions with answers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConceptQuiz"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Writing the questions failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /study/follow-ups/explain:
     post:
       operationId: explainSelectedPassage
@@ -263,6 +293,49 @@ components:
           items:
             $ref: "#/components/schemas/PageReference"
       required: [title, answerMarkdown, prerequisiteTerms, sourceRefs]
+    ConceptQuizInput:
+      type: object
+      properties:
+        term:
+          type: string
+        answerMarkdown:
+          type: string
+          description: The concept page the student has just read.
+          maxLength: 20000
+        model:
+          $ref: "#/components/schemas/StudyModel"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/LectureSource"
+      required: [term, answerMarkdown, sources]
+    QuizQuestion:
+      type: object
+      properties:
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        answerIndex:
+          type: integer
+        explanation:
+          type: string
+        sourceRefs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageReference"
+      required: [question, options, answerIndex, explanation, sourceRefs]
+    ConceptQuiz:
+      type: object
+      properties:
+        questions:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/QuizQuestion"
+      required: [questions]
     SelectedPassageInput:
       type: object
       properties:
