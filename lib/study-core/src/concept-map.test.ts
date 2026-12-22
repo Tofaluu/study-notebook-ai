@@ -34,7 +34,7 @@ describe("buildConceptMap", () => {
   });
 
   it("suggests the unopened concept that most others need", () => {
-    expect(suggestNext(map.nodes)?.label).toBe("rounding error");
+    expect(suggestNext(map)?.node.label).toBe("rounding error");
   });
 });
 
@@ -90,12 +90,32 @@ it("edgeOfBox stops lines at the border", () => {
 
 it("suggestNext goes over weak concepts first, then new ones, then unchecked ones, and is done when all are known", () => {
   const page = (id: string, over: object) => ({ id, kind: "concept" as const, title: id, term: id, links: [], ...over });
-  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => suggestNext(buildConceptMap(pages).nodes)?.label;
+  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => suggestNext(buildConceptMap(pages))?.node.label;
   const [read, unopened, weak, known] = [page("read", {}), page("new", { opened: false }), page("weak", { check: "review" }), page("known", { check: "known" })];
   expect(next(read, unopened, weak, known)).toBe("weak");
   expect(next(read, unopened, known)).toBe("new");
   expect(next(read, known)).toBe("read");
   expect(next(known)).toBeUndefined();
+});
+
+it("suggestNext looks under a missed concept for what it builds on", () => {
+  const page = (id: string, links: string[], over: object) => ({ id, kind: "concept" as const, title: id, term: id, links: links.map((term) => ({ term })), ...over });
+  const next = (...pages: Parameters<typeof buildConceptMap>[0]) => {
+    const suggestion = suggestNext(buildConceptMap(pages));
+    return [suggestion?.node.label, suggestion?.missed?.label];
+  };
+  const epsilon = page("epsilon", ["significand"], { check: "review" });
+  expect(next(epsilon)).toEqual(["significand", "epsilon"]);
+  expect(next(epsilon, page("significand", [], { check: "review" }))).toEqual(["significand", undefined]);
+  expect(next(epsilon, page("significand", ["bit"], { check: "review" }))).toEqual(["bit", "significand"]);
+  expect(next(epsilon, page("significand", [], {}))).toEqual(["epsilon", undefined]);
+});
+
+it("counts only what the arrows on the map show", () => {
+  const each = (id: string, links: string[]) => ({ id, kind: "concept" as const, title: id, term: id, links: links.map((term) => ({ term })) });
+  // They name each other, and the map can only draw one direction
+  const { nodes } = buildConceptMap([each("a", ["b"]), each("b", ["a"])]);
+  expect(nodes.map((node) => node.supports).sort()).toEqual([0, 1]);
 });
 
 it("gapsBetween takes a line past every row between two boxes without touching a box", () => {

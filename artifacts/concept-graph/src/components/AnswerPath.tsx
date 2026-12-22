@@ -41,7 +41,7 @@ export function AnswerPath({ map, answerId, onOpenConcept, onShowMap }: AnswerPa
   const concepts = conceptsOn(map, answerId);
   if (concepts.length < 2) return null;
   const known = concepts.filter((concept) => concept.check === 'known').length;
-  const next = suggestNext(concepts);
+  const next = suggestNext(map, concepts)?.node;
 
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-accent/60 px-4 py-2 font-sans text-sm text-foreground" data-testid="answer-path">

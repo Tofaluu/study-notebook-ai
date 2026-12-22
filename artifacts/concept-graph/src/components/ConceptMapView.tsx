@@ -164,7 +164,8 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   const concepts = map.nodes.filter((node) => node.kind === 'concept');
   const openedCount = concepts.filter((node) => node.opened).length;
   const knownCount = concepts.filter((node) => node.check === 'known').length;
-  const next = suggestNext(map.nodes);
+  const suggestion = suggestNext(map);
+  const next = suggestion?.node;
   const focused = map.nodes.find((node) => node.id === focusId);
   const shown = focused ?? next;
   const near = useMemo(() => {
@@ -289,7 +290,9 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
               <h3 className="truncate font-serif text-xl font-semibold text-foreground">{shown.label}</h3>
               {shown.definition && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{shown.definition}</p>}
               <p className="mt-2 text-xs text-muted-foreground">
-                {!focused && shown.supports > 0
+                {!focused && suggestion?.missed
+                  ? `You missed ${suggestion.missed.label}, which builds on this.`
+                  : !focused && shown.supports > 0
                   ? `${shown.supports} other ${shown.supports === 1 ? 'concept builds' : 'concepts build'} on this.`
                   : buildsOn.length > 0 ? `${shown.kind === 'concept' ? 'Builds on' : 'Uses'} ${buildsOn.slice(0, 4).join(', ')}${buildsOn.length > 4 ? '…' : ''}` : ''}
               </p>
