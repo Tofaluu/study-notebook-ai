@@ -4,7 +4,9 @@ import type { Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../app";
 import {
+  FREE_MODEL,
   FREE_QUERY_LIMIT,
+  PRO_BACKUP_MICROS,
   PRO_BUDGET_LIMIT_MICROS,
   PRO_QUERY_LIMIT,
   normalizeCanonicalEmail,
@@ -116,7 +118,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
       body: JSON.stringify({
         prompt: "Explain binary search",
         sources: [],
-        model: "gemini-helium",
+        model: FREE_MODEL,
       }),
     });
 
@@ -146,7 +148,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const explainRes = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader },
-      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
+      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: FREE_MODEL }),
     });
 
     expect(explainRes.status).toBe(500);
@@ -163,7 +165,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const reply = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
+      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: FREE_MODEL }),
     });
     expect(reply.ok).toBe(false);
     const status = (await (await realFetch(`${baseUrl}/api/billing/status`, { headers })).json()) as { queriesUsed: number };
@@ -180,7 +182,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
       realFetch(`${baseUrl}/api/study/explain`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
+        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: FREE_MODEL }),
       });
 
     const statuses = (await Promise.all([ask(), ask(), ask(), ask(), ask()])).map((response) => response.status);
@@ -207,6 +209,43 @@ describe("Billing & Subscription Quota Pipeline", () => {
 
     const statuses = (await Promise.all([ask(), ask(), ask(), ask()])).map((response) => response.status);
     expect(statuses.sort()).toEqual([200, 200, 402, 402]);
+  });
+
+  it("keeps Helium for Pro, and still transcribes speech for free users", async () => {
+    process.env.GEMINI_API_KEY = "server-gemini-key";
+    mockProvider({ candidates: [{ content: { parts: [{ text: "what is a heap" }] } }] });
+    const headers = { "Content-Type": "application/json", Authorization: "Bearer test-user:user-free-voice:voice@test.com" };
+    const post = (path: string, body: object) => realFetch(`${baseUrl}/api/study/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+
+    const helium = await post("explain", { prompt: "What is a heap?", sources: [], model: "gemini-helium" });
+    expect(helium.status).toBe(402);
+    expect(((await helium.json()) as { code: string }).code).toBe("pro_model_required");
+    const voice = await post("voice/transcribe", { audio: "QUJD", mimeType: "audio/wav", model: FREE_MODEL });
+    expect(await voice.json()).toEqual({ text: "what is a heap" });
+  });
+
+  it("moves Pro to the free model once its budget is spent, for a limited amount more", async () => {
+    process.env.GEMINI_API_KEY = "server-gemini-key";
+    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "Heaps", answerMarkdown: "A heap is a tree." }) }] } }] });
+    const userId = "user-pro-backup";
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer test-user:${userId}:backup@test.com` };
+    const ask = (model: string) =>
+      realFetch(`${baseUrl}/api/study/explain`, { method: "POST", headers, body: JSON.stringify({ prompt: "What is a heap?", sources: [], model }) });
+    const onBackup = async () => ((await (await realFetch(`${baseUrl}/api/billing/status`, { headers })).json()) as { onBackup: boolean }).onBackup;
+
+    await updateSubscription(userId, { plan: "pro", budgetUsedMicros: PRO_BUDGET_LIMIT_MICROS - 1 });
+    expect(await onBackup()).toBe(false);
+
+    await updateSubscription(userId, { budgetUsedMicros: PRO_BUDGET_LIMIT_MICROS });
+    expect(await onBackup()).toBe(true);
+    const helium = await ask("gemini-helium");
+    expect(helium.status).toBe(402);
+    expect(((await helium.json()) as { code: string }).code).toBe("pro_backup");
+    expect((await ask(FREE_MODEL)).status).toBe(200);
+
+    await updateSubscription(userId, { budgetUsedMicros: PRO_BUDGET_LIMIT_MICROS + PRO_BACKUP_MICROS });
+    expect(await onBackup()).toBe(false);
+    expect((await ask(FREE_MODEL)).status).toBe(402);
   });
 
   it("gates Pro-only models on the Free tier unless a BYOK key is provided", async () => {
@@ -269,7 +308,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const limitRes = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader },
-      body: JSON.stringify({ prompt: "16th question", sources: [], model: "gemini-helium" }),
+      body: JSON.stringify({ prompt: "16th question", sources: [], model: FREE_MODEL }),
     });
     const limitBody = (await limitRes.json()) as { title: string; error: string };
     expect(limitBody.title).toBe("Free Limit Reached");
@@ -287,7 +326,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     expect(checkoutBody.subscription.plan).toBe("pro");
     expect(checkoutBody.subscription.queriesLimit).toBe(PRO_QUERY_LIMIT);
 
-    // Pro user can now use OpenAI server key and token cost is tracked against the $10.00 pool
+    // Pro user can now use OpenAI server key and token cost is tracked against the monthly pool
     mockProvider({
       choices: [
         {
@@ -326,12 +365,12 @@ describe("Billing & Subscription Quota Pipeline", () => {
     expect(proStatusBody.budgetLimitMicros).toBe(PRO_BUDGET_LIMIT_MICROS);
     expect(proStatusBody.usagePercent).toBe(1);
 
-    // Exhaust the $10.00 Pro API budget and verify it blocks further server-key requests
-    await updateSubscription(userId, { budgetUsedMicros: PRO_BUDGET_LIMIT_MICROS });
+    // Exhaust the Pro budget and its backup, and verify it blocks further server-key requests
+    await updateSubscription(userId, { budgetUsedMicros: PRO_BUDGET_LIMIT_MICROS + PRO_BACKUP_MICROS });
     const proCapRes = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader },
-      body: JSON.stringify({ prompt: "Over $10 budget", sources: [], model: "gpt-6-luna" }),
+      body: JSON.stringify({ prompt: "Over budget", sources: [], model: "gpt-6-luna" }),
     });
     const proCapBody = (await proCapRes.json()) as { title: string; error: string };
     expect(proCapBody.title).toBe("Monthly Pro Limit Reached");

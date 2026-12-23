@@ -12,7 +12,7 @@ export interface TranscribeRequest {
 }
 
 // The fast tier, as for the voice-command classifier: transcribing a sentence needs speed, not depth
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 // OpenAI recommends this for recorded speech; whisper-1 and the gpt-4o-*-transcribe models shut down on 2027-02-26
 const OPENAI_MODEL = "gpt-transcribe";
 const REQUEST_TIMEOUT_MS = 60_000;

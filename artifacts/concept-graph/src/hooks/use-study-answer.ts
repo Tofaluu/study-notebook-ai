@@ -72,6 +72,8 @@ function useStudyRequest<TInput, TResult>(url: string) {
       } catch (error) {
         if (request.signal.aborted) return;
         const reason = toFailure(error);
+        // The plan ran out since it was last checked, so what they can use has changed
+        if (reason.code === 'pro_backup' || reason.code === 'quota_exceeded') window.dispatchEvent(new CustomEvent('billing-updated'));
         setFailure(reason);
         setStatus('error');
         on.failure?.(reason);

@@ -11,6 +11,7 @@ import { trackEvent } from '@/lib/analytics';
 import type { StudyModel } from '@workspace/api-client-react';
 import { DEFAULT_STUDY_MODEL, isStudyModel } from '@/lib/models';
 import { SettingsModal } from '@/components/SettingsModal';
+import { useModelAccess } from '@/hooks/use-model-access';
 import { useFontsReady } from '@/lib/fonts';
 import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceBannerDock } from '@/components/VoiceBanner';
@@ -37,7 +38,8 @@ export default function Home() {
     localStorage.setItem('study-notebook-sidebar-open', JSON.stringify(isSidebarOpen));
   }, [isSidebarOpen]);
 
-  const [selectedModel, setSelectedModel] = React.useState<StudyModel>(() => {
+  const { usableModel } = useModelAccess();
+  const [chosenModel, setChosenModel] = React.useState<StudyModel>(() => {
     const savedModel = localStorage.getItem(MODEL_STORAGE_KEY);
     return isStudyModel(savedModel) ? savedModel : DEFAULT_STUDY_MODEL;
   });
@@ -46,8 +48,11 @@ export default function Home() {
   // What was highlighted when the mic opened; opening it re-renders the chat, which can drop the live selection
   const heldHighlightRef = React.useRef<{ text: string; passage: { text: string; context: string } | null } | null>(null);
   React.useEffect(() => {
-    localStorage.setItem(MODEL_STORAGE_KEY, selectedModel);
-  }, [selectedModel]);
+    localStorage.setItem(MODEL_STORAGE_KEY, chosenModel);
+  }, [chosenModel]);
+  const selectedModel = usableModel(chosenModel);
+  // An old page can name a model that has been retired, or that their plan no longer covers
+  const modelFor = (tab: { model?: string }) => (isStudyModel(tab.model) ? usableModel(tab.model) : selectedModel);
   const fontsReady = useFontsReady();
   const {
     state, activeChat, createChat, openDemo, switchChat, deleteChat, deleteChats, deleteAllChats, renameChat, updateChatMeta,
@@ -244,7 +249,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
           <ChatView
             chat={chat}
             model={selectedModel}
-            onModelChange={setSelectedModel}
+            onModelChange={setChosenModel}
             isVisible={isVisible}
             onAddHistory={(items) => addHistory(chat.id, items)}
             onRemoveHistory={(itemId) => removeHistoryItem(chat.id, itemId)}
@@ -272,7 +277,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
           <ConceptView
             tab={tab}
             sources={chat.sources}
-            model={isStudyModel(tab.model) ? tab.model : selectedModel}
+            model={modelFor(tab)}
             onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
             onShowMap={() => setView('map')}
             onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
@@ -289,7 +294,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
         <FollowUpView
           tab={tab}
           sources={chat.sources}
-          model={isStudyModel(tab.model) ? tab.model : selectedModel}
+          model={modelFor(tab)}
           onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
           onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
           onFollowUp={(selectedText, question, answerContext) =>
