@@ -4,6 +4,16 @@ import { locateQuote } from '@workspace/study-core';
 import { PdfPageView } from './PdfPageView';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
+interface OpenPage {
+  source: LectureSource;
+  pageNumber: number;
+  excerpt: string;
+  /** Nobody asked for it, so it must not take the keyboard away */
+  isOpening?: boolean;
+}
+
+const OPENING_CLOSED_KEY = 'study-notebook-opening-page-closed';
+
 interface SourcePageContextValue {
   canOpen: (ref: PageReference) => boolean;
   openPage: (ref: PageReference) => void;
@@ -17,12 +27,23 @@ const iconButton =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 hover:text-foreground active:scale-90 disabled:pointer-events-none disabled:opacity-35';
 
 /** Lets any citation open its lecture page beside the answer, so a claim can be checked without losing your place. */
-export function SourcePageProvider({ notebookId, sources, children }: { notebookId?: string; sources: LectureSource[]; children: React.ReactNode }) {
-  const [open, setOpen] = useState<{ source: LectureSource; pageNumber: number; excerpt: string } | null>(null);
+export function SourcePageProvider({ notebookId, sources, openingPage, children }: {
+  notebookId?: string;
+  sources: LectureSource[];
+  /** Already open when the notebook appears, where there is room beside the answer, until someone closes it */
+  openingPage?: PageReference;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState<OpenPage | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
   // The page belongs to the notebook it was opened from
-  useEffect(() => setOpen(null), [notebookId]);
+  useEffect(() => {
+    const source = openingPage && sources.find(({ id }) => id === openingPage.sourceId);
+    const hasRoom = window.matchMedia('(min-width: 1400px)').matches;
+    const show = source && hasRoom && !localStorage.getItem(OPENING_CLOSED_KEY);
+    setOpen(show ? { source, pageNumber: openingPage.pageNumber, excerpt: openingPage.excerpt, isOpening: true } : null);
+  }, [notebookId]);
 
   const value = useMemo<SourcePageContextValue>(() => {
     const find = (ref: PageReference) => sources.find((source) => source.id === ref.sourceId);
@@ -37,10 +58,12 @@ export function SourcePageProvider({ notebookId, sources, children }: { notebook
     };
   }, [sources]);
 
+  const isOpening = !!open?.isOpening;
   const close = useCallback(() => {
+    if (isOpening) localStorage.setItem(OPENING_CLOSED_KEY, '1');
     setOpen(null);
     openerRef.current?.focus();
-  }, []);
+  }, [isOpening]);
 
   return (
     <SourcePageContext.Provider value={value}>
@@ -56,15 +79,12 @@ export function SourcePageProvider({ notebookId, sources, children }: { notebook
   );
 }
 
-interface SourcePagePanelProps {
-  source: LectureSource;
-  pageNumber: number;
-  excerpt: string;
+interface SourcePagePanelProps extends OpenPage {
   onTurn: (pageNumber: number) => void;
   onClose: () => void;
 }
 
-function SourcePagePanel({ source, pageNumber, excerpt, onTurn, onClose }: SourcePagePanelProps) {
+function SourcePagePanel({ source, pageNumber, excerpt, isOpening, onTurn, onClose }: SourcePagePanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const markRef = useRef<HTMLElement>(null);
   const index = source.pages.findIndex((page) => page.pageNumber === pageNumber);
@@ -72,7 +92,7 @@ function SourcePagePanel({ source, pageNumber, excerpt, onTurn, onClose }: Sourc
   const quote = useMemo(() => locateQuote(text, excerpt), [text, excerpt]);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    if (!isOpening) closeRef.current?.focus();
     // Wide screens make room for the panel, so it never covers the answer (index.css)
     document.documentElement.dataset.sourcePage = 'open';
     return () => { delete document.documentElement.dataset.sourcePage; };

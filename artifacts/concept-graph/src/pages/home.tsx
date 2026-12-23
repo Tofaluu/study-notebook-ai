@@ -6,7 +6,7 @@ import { ChatView } from '@/components/ChatView';
 import { ConceptView } from '@/components/ConceptView';
 import { FollowUpView } from '@/components/FollowUpView';
 import { Loader2 } from 'lucide-react';
-import { DEMO_SOURCE_ID, getDemoConcept, takeDemoWait } from '@/lib/demo';
+import { DEMO_OPENING_PAGE, DEMO_SOURCE_ID, getDemoConcept, takeDemoWait } from '@/lib/demo';
 import { trackEvent } from '@/lib/analytics';
 import type { StudyModel } from '@workspace/api-client-react';
 import { DEFAULT_STUDY_MODEL, isStudyModel } from '@/lib/models';
@@ -307,7 +307,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
 
   return (
     <VoiceProvider onTranscript={handleVoiceTranscript} onListenStart={rememberHighlight} model={selectedModel}>
-    <SourcePageProvider notebookId={activeChat?.id} sources={activeChat?.sources ?? []}>
+    <SourcePageProvider notebookId={activeChat?.id} sources={activeChat?.sources ?? []} openingPage={DEMO_OPENING_PAGE}>
     <div className="flex h-[100dvh] bg-background w-full overflow-hidden font-sans relative">
       <Sidebar
         isOpen={isSidebarOpen}
