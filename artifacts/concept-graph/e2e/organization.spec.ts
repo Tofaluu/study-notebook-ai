@@ -63,3 +63,16 @@ test('shows quick search once more than 5 notebooks exist and filters by title o
   await page.getByRole('button', { name: 'Clear notebook filter' }).click();
   await expect(page.locator('aside li')).toHaveCount(6);
 });
+
+test('attaching a file leaves the Materials box where it was', async ({ page }) => {
+  await page.getByRole('button', { name: 'New Notebook' }).first().click();
+  const box = page.locator('label', { has: page.getByLabel('Add PDFs or images') });
+  const before = await box.boundingBox();
+  await page.getByLabel('Add PDFs or images').setInputFiles({
+    name: 'diagram.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await expect(page.getByText('diagram.png')).toBeVisible();
+  expect(await box.boundingBox()).toEqual(before);
+});

@@ -776,7 +776,7 @@ export function Sidebar({ isOpen, chats, activeChatId, activeChat, onCreateChat,
         {/* Materials Section */}
         {activeChat && (
           <div className="p-4 space-y-4 shrink-0">
-            <div className="flex items-center justify-between px-2">
+            <div className="flex min-h-8 items-center justify-between px-2">
               <h2 className="text-sm font-medium text-muted-foreground">Materials</h2>
               {activeChat.sources.length > 0 && (
                 <>
