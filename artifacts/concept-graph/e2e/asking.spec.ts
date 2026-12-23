@@ -101,6 +101,24 @@ test('highlighting a passage asks a follow-up about exactly that passage', async
   expect(await page.evaluate(() => [...CSS.highlights.get('reading-place')!].map(String))).toEqual(['This is the three-way handshake.']);
 });
 
+test('text dragged over in an answer stays highlighted and can be copied', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/study/explain', answerWith(ANSWER));
+  await ask(page, 'How does TCP open a connection?');
+  const line = page.getByText('This is the three-way handshake.');
+  await expect(line).toBeInViewport();
+  // The answer is still being uncovered, which moves nothing but does take a moment
+  await page.waitForTimeout(1000);
+  const box = (await line.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Ask about this' })).toBeVisible();
+  await page.keyboard.press('Control+C');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('This is the three-way handshake.');
+});
+
 /** A one-page PDF containing one line of text. */
 function pdf(text: string): Buffer {
   const content = `BT /F1 18 Tf 40 700 Td (${text}) Tj ET`;

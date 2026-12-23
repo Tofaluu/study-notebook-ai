@@ -4,6 +4,8 @@ import rehypeKatex from 'rehype-katex';
 import remarkMath from 'remark-math';
 import remarkGfm from 'remark-gfm';
 import 'katex/dist/katex.min.css';
+// Without this, copied maths comes out twice
+import 'katex/contrib/copy-tex';
 import { repairEscapedNewlines } from '@workspace/study-core';
 import { slugifyHeading } from '@/lib/slug';
 import { distanceDown, markPlace, returnToPlace } from '@/lib/find-place';
