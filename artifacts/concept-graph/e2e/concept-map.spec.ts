@@ -41,3 +41,12 @@ test('an answer says where to start, and moves on once a concept is opened', asy
   await path.getByRole('button', { name: 'See the map' }).click();
   await expect(page.getByRole('button', { name: new RegExp(`^${first}, opened`) })).toBeVisible();
 });
+
+test('the card agrees with the arrows about what builds on what', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Concept map' }).click();
+  await page.getByRole('button', { name: /^machine epsilon/ }).hover();
+  await expect(page.getByTestId('map-card')).toContainText('Builds on significand');
+  await page.getByRole('button', { name: /^significand/ }).hover();
+  await expect(page.getByTestId('map-card')).not.toContainText('Builds on machine epsilon');
+});
