@@ -179,7 +179,9 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
     return ids;
   }, [focusId, map]);
   const labelOf = (id: string) => map.nodes.find((node) => node.id === id)?.label ?? '';
-  const buildsOn = shown ? map.edges.filter((edge) => edge.from === shown.id).map((edge) => labelOf(edge.to)) : [];
+  // Two concepts can name each other, so a concept goes by the direction the arrows are drawn in
+  const under = !shown ? [] : shown.kind === 'concept' ? shown.needs : map.edges.filter((edge) => edge.from === shown.id).map((edge) => edge.to);
+  const buildsOn = under.map(labelOf);
 
   if (map.nodes.length === 0) {
     return (
@@ -252,7 +254,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
                 }}
                 className={cn(
                   'absolute flex items-center justify-center truncate border px-4 transition-[opacity,background-color,border-color,box-shadow] duration-150 ease-out',
-                  node.kind === 'answer' && 'rounded-lg border-foreground bg-foreground text-background',
+                  node.kind === 'answer' && 'rounded-lg border-2 border-primary bg-card text-foreground',
                   node.kind === 'follow-up' && 'rounded-lg border-border bg-card text-muted-foreground hover:text-foreground',
                   node.kind === 'concept' && 'rounded-full',
                   node.kind === 'concept' && STATE_LOOK[stateOf(node)],
