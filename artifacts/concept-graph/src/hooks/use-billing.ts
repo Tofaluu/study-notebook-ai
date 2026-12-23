@@ -15,6 +15,8 @@ export interface BillingStatus {
   budgetUsedMicros?: number;
   budgetLimitMicros?: number;
   usagePercent: number;
+  /** Pro has spent its budget and carries on with the free model */
+  onBackup?: boolean;
   remaining: number;
   currentPeriodEnd: string | null;
   freeEligibleModels: string[];
@@ -34,11 +36,11 @@ const DEFAULT_BILLING_STATUS: BillingStatus = {
   queriesUsed: 0,
   queriesLimit: 15,
   budgetUsedMicros: 0,
-  budgetLimitMicros: 10_000_000,
+  budgetLimitMicros: 5_000_000,
   usagePercent: 0,
   remaining: 15,
   currentPeriodEnd: null,
-  freeEligibleModels: ['gemini-3.5-flash-lite', 'gemini-helium'],
+  freeEligibleModels: ['gemini-3.5-flash-lite'],
   stripeConfigured: false,
   serverKeysConfigured: {
     gemini: false,

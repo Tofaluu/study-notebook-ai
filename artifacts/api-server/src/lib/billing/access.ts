@@ -1,7 +1,7 @@
 import type { Request } from "express";
 import { MAX_SOURCE_CHARS } from "@workspace/study-core";
 import type { TokenUsage } from "../../llm/types";
-import { type ProviderId, calculateTokenCostMicros, FREE_QUERY_LIMIT, PRO_BUDGET_LIMIT_MICROS, FREE_ELIGIBLE_MODELS, isFreeEligibleModel, type SubscriptionPlan, getServerApiKey, getServerKeysConfigured, isStripeConfigured } from "./plans";
+import { type ProviderId, calculateTokenCostMicros, FREE_QUERY_LIMIT, PRO_BUDGET_LIMIT_MICROS, PRO_BACKUP_MICROS, FREE_ELIGIBLE_MODELS, isFreeEligibleModel, type SubscriptionPlan, getServerApiKey, getServerKeysConfigured, isStripeConfigured } from "./plans";
 import { resolveAuthenticatedUser } from "./auth";
 import { type UserSubscription, getSubscription, incrementQuotaUsage, computeUsagePercent } from "./subscriptions";
 
@@ -15,6 +15,8 @@ export interface BillingStatusResponse {
   budgetUsedMicros: number;
   budgetLimitMicros: number;
   usagePercent: number;
+  /** Pro has spent its budget and is on the backup allowance */
+  onBackup: boolean;
   remaining: number;
   currentPeriodEnd: string | null;
   freeEligibleModels: string[];
@@ -43,6 +45,7 @@ export async function getBillingStatus(req: Request): Promise<BillingStatusRespo
       budgetUsedMicros: 0,
       budgetLimitMicros: PRO_BUDGET_LIMIT_MICROS,
       usagePercent: 0,
+      onBackup: false,
       remaining: FREE_QUERY_LIMIT,
       currentPeriodEnd: null,
       freeEligibleModels,
@@ -68,6 +71,10 @@ export async function getBillingStatus(req: Request): Promise<BillingStatusRespo
     budgetUsedMicros: sub.budgetUsedMicros,
     budgetLimitMicros: sub.budgetLimitMicros,
     usagePercent,
+    onBackup:
+      sub.plan === "pro" &&
+      sub.budgetUsedMicros >= sub.budgetLimitMicros &&
+      sub.budgetUsedMicros < sub.budgetLimitMicros + PRO_BACKUP_MICROS,
     remaining,
     currentPeriodEnd: sub.currentPeriodEnd,
     freeEligibleModels,
@@ -169,11 +176,12 @@ export async function resolveExecutionAccess(params: {
 
   // 4. Check remaining quota on the user's current plan:
   //    - Free tier: 15 free questions cap (queriesUsed >= queriesLimit)
-  //    - Pro tier: $10.00 total monthly API budget across all 3 providers (budgetUsedMicros >= budgetLimitMicros)
+  //    - Pro tier: a monthly API budget across all 3 providers, then a little more on the free model only
   const held = answering.get(user.id) ?? { questions: 0, micros: 0 };
+  const proLimit = subscription.budgetLimitMicros + (isFreeEligibleModel(model) ? PRO_BACKUP_MICROS : 0);
   const isQuotaExceeded =
     subscription.plan === "pro"
-      ? subscription.budgetUsedMicros + held.micros >= subscription.budgetLimitMicros
+      ? subscription.budgetUsedMicros + held.micros >= proLimit
       : subscription.queriesUsed + held.questions >= subscription.queriesLimit;
 
   if (isQuotaExceeded) {

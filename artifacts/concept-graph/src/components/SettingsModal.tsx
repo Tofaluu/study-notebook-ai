@@ -218,7 +218,9 @@ export function SettingsModal() {
                   <p className="mt-1 text-xs text-muted-foreground">
                     {billing.plan === 'free'
                       ? 'Upgrade to Pro for $8/month to use all Google, OpenAI, and Claude models, or add a personal API key for unlimited use.'
-                      : 'Add a personal API key in the API keys tab to continue with unlimited usage.'}
+                      : billing.onBackup
+                        ? 'You can keep asking with Gemini 3.5 Flash-Lite, or add your own API key.'
+                        : 'Add a personal API key in the API keys tab to continue with unlimited usage.'}
                   </p>
                 </div>
               )}
@@ -229,7 +231,7 @@ export function SettingsModal() {
                     <div>
                       <h3 className="text-base font-semibold text-foreground">Guest session</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Sign up to get 15 free questions on Gemini without needing your own API key.
+                        Sign up to get 15 free questions on Gemini 3.5 Flash-Lite without needing your own API key.
                       </p>
                     </div>
                     {hasAnyByokKey && (
@@ -340,7 +342,7 @@ export function SettingsModal() {
                   <div>
                     <p className="font-medium text-foreground">Free</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      15 questions on Gemini, plus unlimited use with your own API keys.
+                      15 questions on Gemini 3.5 Flash-Lite, plus unlimited use with your own API keys.
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">$0</span>
@@ -350,7 +352,7 @@ export function SettingsModal() {
                   <div>
                     <p className="font-medium text-foreground">Pro</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Full monthly usage across Google Pro, OpenAI, and Claude models without needing personal keys.
+                      Every Gemini, OpenAI, and Claude model without your own keys. After your monthly usage, keep going on Gemini 3.5 Flash-Lite.
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-semibold text-foreground tabular-nums">$8 / mo</span>

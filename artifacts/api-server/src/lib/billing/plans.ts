@@ -8,10 +8,11 @@ export const PRO_QUERY_LIMIT = 250;
 
 export const PRO_PRICE_MONTHLY_USD = 8;
 
-export const PRO_BUDGET_LIMIT_USD = 10;
+/** $5.00 a month across every model, in micro-dollars ($0.000001). About $7.47 of the $8 is left after Stripe's fees. */
+export const PRO_BUDGET_LIMIT_MICROS = 5_000_000;
 
-/** $10.00 total monthly API budget across Google, OpenAI, and Anthropic, stored in micro-dollars ($0.000001). */
-export const PRO_BUDGET_LIMIT_MICROS = 10_000_000;
+/** Once that is spent, Pro carries on with the free model for up to $1.00 more. */
+export const PRO_BACKUP_MICROS = 1_000_000;
 
 /**
  * Per-1M-token wholesale API rates in USD (1 token = rate micro-dollars), from each provider's pricing page on
@@ -38,10 +39,10 @@ export function calculateTokenCostMicros(model: string, usage?: TokenUsage): num
   return Math.max(1, Math.ceil(inputTokens * rate.input + outputTokens * rate.output));
 }
 
-export const FREE_ELIGIBLE_MODELS: ReadonlySet<string> = new Set<string>([
-  "gemini-3.5-flash-lite",
-  "gemini-helium",
-]);
+/** What free questions run on: about a fifth of Helium's cost. It is also Pro's backup. */
+export const FREE_MODEL = "gemini-3.5-flash-lite";
+
+export const FREE_ELIGIBLE_MODELS: ReadonlySet<string> = new Set<string>([FREE_MODEL]);
 
 export function isFreeEligibleModel(model: string): boolean {
   return FREE_ELIGIBLE_MODELS.has(model);

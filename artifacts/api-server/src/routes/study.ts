@@ -19,9 +19,11 @@ import { withGroundedCitations } from "../llm/citations";
 import type { JsonSchema, ProviderAdapter, TokenUsage } from "../llm/types";
 import { gemini } from "../llm/gemini";
 import { openai } from "../llm/openai";
-import { isSupportedAudioType, transcribeAudio, type TranscribeProviderId } from "../llm/transcribe";
+import { GEMINI_MODEL as GEMINI_TRANSCRIBE_MODEL, isSupportedAudioType, transcribeAudio, type TranscribeProviderId } from "../llm/transcribe";
 import {
   FREE_QUERY_LIMIT,
+  PRO_BACKUP_MICROS,
+  isFreeEligibleModel,
   resolveExecutionAccess,
   type ExecutionAccessResult,
 } from "../lib/billing";
@@ -61,18 +63,28 @@ function describeDenial(
   access: Extract<ExecutionAccessResult, { allowed: false }>,
   provider: ProviderAdapter,
   action: string,
+  model: string,
 ): { status: number; code: string; title: string; error: string } {
   if (access.reason === "pro_model_required") {
     return {
       status: 402,
       code: access.reason,
       title: "Pro Plan or API Key Required",
-      error: `This model requires the Pro Plan or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to Gemini Helium to use your free questions.`,
+      error: `This model requires the Pro Plan or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to Gemini 3.5 Flash-Lite to use your free questions.`,
     };
   }
 
   if (access.reason === "quota_exceeded") {
     const isPro = access.subscription?.plan === "pro";
+    const { budgetUsedMicros = 0, budgetLimitMicros = 0 } = access.subscription ?? {};
+    if (isPro && !isFreeEligibleModel(model) && budgetUsedMicros < budgetLimitMicros + PRO_BACKUP_MICROS) {
+      return {
+        status: 402,
+        code: "pro_backup",
+        title: "Monthly Pro Limit Reached",
+        error: "You've used this month's Pro usage. You can keep asking with Gemini 3.5 Flash-Lite, or add your own API key.",
+      };
+    }
     const limit = access.subscription?.queriesLimit ?? FREE_QUERY_LIMIT;
     return {
       status: 402,
@@ -118,7 +130,7 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
   logStudyAccess(access, task.endpoint, model, provider.id);
 
   if (!access.allowed) {
-    const { status, ...denial } = describeDenial(access, provider, task.action);
+    const { status, ...denial } = describeDenial(access, provider, task.action, model);
     res.status(status).json(denial);
     return;
   }
@@ -323,7 +335,7 @@ router.post("/study/voice/transcribe", async (req, res) => {
   for (const id of order) {
     const access = await resolveExecutionAccess({
       req,
-      model: id === "openai" ? "gpt-6-luna" : DEFAULT_MODEL,
+      model: id === "openai" ? "gpt-6-luna" : GEMINI_TRANSCRIBE_MODEL,
       provider: id,
       userProvidedKey: getApiKey(req, TRANSCRIBERS[id]),
     });
@@ -355,7 +367,7 @@ router.post("/study/voice/transcribe", async (req, res) => {
   logStudyAccess(
     selectedAccess,
     "transcribe",
-    selectedProvider === "openai" ? "gpt-6-luna" : DEFAULT_MODEL,
+    selectedProvider === "openai" ? "gpt-6-luna" : GEMINI_TRANSCRIBE_MODEL,
     selectedProvider,
   );
 
