@@ -56,7 +56,7 @@ export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, 
       {...(isNote ? { 'data-note-id': item.id } : { 'data-answer-id': item.id })}
       className={cn(
         'group/card w-full rounded-2xl border px-5 py-6 transition-opacity duration-200 ease-out',
-        isNote ? 'border-border/70 bg-muted/35 md:px-10 md:py-8' : 'border-border/60 bg-card md:px-12 md:py-10',
+        isNote ? 'border-border/70 bg-muted/35 @2xl:px-10 @2xl:py-8' : 'border-border/60 bg-card @lg:px-8 @2xl:px-12 @2xl:py-10',
         item.hiddenInReader && !isEditing && 'opacity-65',
       )}
     >
@@ -82,7 +82,7 @@ export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, 
                 <>
                   <div className="mb-6 flex items-start justify-between gap-4 border-b border-border/50 pb-4">
                     <div className="min-w-0">
-                      <h2 className="font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">{title}</h2>
+                      <h2 className="font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground @2xl:text-4xl">{title}</h2>
                       {labelLine}
                     </div>
                     {actions}

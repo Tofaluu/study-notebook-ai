@@ -160,6 +160,11 @@
   }
 }
 
+/* The sentence a reader left to look something up (lib/find-place.ts) */
+::highlight(reading-place) {
+  background-color: color-mix(in srgb, hsl(var(--primary)) 14%, transparent);
+}
+
 @media (min-width: 1200px) {
   :root[data-source-page='open'] main {
     margin-right: 31.5rem;

@@ -87,7 +87,7 @@ export function CheckYourself({ tab, sources, model, onUpdateTab, onShowMap }: C
   const choose = (option: number) => onUpdateTab({ quiz: { ...quiz, picks: quiz.picks.map((old, i) => (i === index ? option : old)) } });
 
   return (
-    <section aria-label="Check yourself" className="rounded-2xl border border-border/60 bg-card px-5 py-6 md:px-12 md:py-8">
+    <section aria-label="Check yourself" className="rounded-2xl border border-border/60 bg-card px-5 py-6 @lg:px-8 @2xl:px-12 @2xl:py-8">
       <p className="mb-2 text-sm font-semibold tabular-nums text-muted-foreground">{index + 1} of {total}</p>
       <div className={cn('mb-5 font-serif font-semibold text-foreground [&_p]:!text-xl', compact)}>
         <MarkdownRenderer content={question.question} />

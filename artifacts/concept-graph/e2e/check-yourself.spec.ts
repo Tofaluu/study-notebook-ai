@@ -12,6 +12,7 @@ async function answer(page: Page, options: Array<string | RegExp>) {
 test('checking a demo concept marks it on the map, and a retry can turn it into known', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('term-relative error').click();
+  await page.getByRole('button', { name: 'Go deeper' }).click();
   await quiz(page).getByRole('button', { name: 'Start' }).click();
 
   await quiz(page).getByRole('button', { name: '99%' }).click();
@@ -48,6 +49,7 @@ test('a new notebook opens ready for a question, whatever was on screen', async 
 test('closing a concept tab keeps its result on the map, and opening it again brings it back', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('term-relative error').click();
+  await page.getByRole('button', { name: 'Go deeper' }).click();
   await quiz(page).getByRole('button', { name: 'Start' }).click();
   await answer(page, ['99%', 'The gaps between doubles grow', /^16$/]);
   await page.getByRole('button', { name: 'Close relative error' }).click();

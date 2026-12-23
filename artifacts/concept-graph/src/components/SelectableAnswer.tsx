@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ExplainableTerm } from '@workspace/api-client-react';
 import { MessageSquareText, Send, X } from 'lucide-react';
+import { distanceDown } from '@/lib/find-place';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
+import { useLeavePlace } from './ReadingPlace';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -51,6 +53,7 @@ export function SelectableAnswer({
   header,
 }: SelectableAnswerProps) {
   const answerRef = useRef<HTMLDivElement>(null);
+  const leavePlace = useLeavePlace();
   const selectedRangeRef = useRef<Range | null>(null);
   const [selectedText, setSelectedText] = useState('');
   const [wasTrimmed, setWasTrimmed] = useState(false);
@@ -182,6 +185,9 @@ export function SelectableAnswer({
   const submitFollowUp = () => {
     if (!selectedText || !question.trim()) return;
 
+    if (answerRef.current && selectedRangeRef.current) {
+      leavePlace({ content, passage: selectedText, top: distanceDown(answerRef.current, selectedRangeRef.current.getBoundingClientRect()) });
+    }
     onFollowUp?.(selectedText, question.trim(), `${title}\n\n${content}`.slice(0, 20000));
     closePrompt();
   };
@@ -268,7 +274,7 @@ export function SelectableAnswer({
               <Send className="h-4 w-4" />
             </Button>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Press Enter to open the answer in a new page.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Press Enter to open the answer beside this.</p>
         </div>,
         document.body,
       )}

@@ -1,4 +1,4 @@
-import React, { Fragment } from 'react';
+import React, { Fragment, useLayoutEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkMath from 'remark-math';
@@ -6,6 +6,9 @@ import remarkGfm from 'remark-gfm';
 import 'katex/dist/katex.min.css';
 import { repairEscapedNewlines } from '@workspace/study-core';
 import { slugifyHeading } from '@/lib/slug';
+import { distanceDown, markPlace, returnToPlace } from '@/lib/find-place';
+import { useLeavePlace, useMarkedPlace } from './ReadingPlace';
+import { useWordMeaning } from './WordMeaning';
 import type { ExplainableTerm } from '@workspace/api-client-react';
 
 interface MarkdownRendererProps {
@@ -29,6 +32,9 @@ function extractPlainText(node: React.ReactNode): string {
 const SETTINGS_PHRASE = 'API Key Settings';
 const PLAN_PHRASE = 'Plan & Usage';
 
+const TERM =
+  '-mx-0.5 rounded-sm px-0.5 font-semibold text-foreground underline decoration-primary/60 decoration-2 underline-offset-[5px] transition-colors hover:bg-primary/10 hover:decoration-primary data-place:bg-primary/25 data-place:decoration-primary';
+
 function escapeRegExp(string: string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -50,6 +56,30 @@ function normalizeDisplayMath(markdown: string) {
 
 export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], onTermClick, headingIdPrefix }: MarkdownRendererProps) {
   const highlightedTerms = new Set<string>();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const showMeaning = useWordMeaning();
+  const leavePlace = useLeavePlace();
+  const marked = useMarkedPlace();
+  const place = marked?.place.content === content ? marked.place : undefined;
+
+  // Runs after every render, because each one draws the text afresh
+  useLayoutEffect(() => (place && rootRef.current ? markPlace(rootRef.current, place) : undefined));
+  useLayoutEffect(() => {
+    if (place && rootRef.current) returnToPlace(rootRef.current, place);
+  }, [marked]);
+
+  const openWord = (anchor: HTMLElement, term: string, contextSnippet: string, definition?: string) => {
+    const top = distanceDown(anchor, anchor.getBoundingClientRect());
+    showMeaning({
+      anchor,
+      term,
+      definition,
+      onGoDeeper: () => {
+        leavePlace({ content, term: term.toLowerCase(), top });
+        onTermClick?.(term, contextSnippet);
+      },
+    });
+  };
 
   const getHeadingId = (children: React.ReactNode) => {
     if (!headingIdPrefix) return undefined;
@@ -119,10 +149,11 @@ export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], 
         return (
           <button
             key={i}
-            onClick={() => onTermClick?.(matchedTerm.term, matchedTerm.contextSnippet)}
-            className="-mx-0.5 rounded-sm px-0.5 font-semibold text-foreground underline decoration-primary/60 decoration-2 underline-offset-[5px] transition-colors hover:bg-primary/10 hover:decoration-primary"
+            type="button"
+            onClick={(event) => openWord(event.currentTarget, matchedTerm.term, matchedTerm.contextSnippet, matchedTerm.plainDefinition)}
+            className={TERM}
             data-testid={`term-${matchedTerm.term}`}
-            title={matchedTerm.plainDefinition}
+            data-place={place?.term === termLower ? '' : undefined}
           >
             {part}
           </button>
@@ -133,9 +164,11 @@ export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], 
         return (
           <button
             key={i}
-            onClick={() => onTermClick?.(part, "Prerequisite concept related to the current topic.")}
-            className="-mx-0.5 rounded-sm px-0.5 font-semibold text-foreground underline decoration-primary/60 decoration-2 underline-offset-[5px] transition-colors hover:bg-primary/10 hover:decoration-primary"
+            type="button"
+            onClick={(event) => openWord(event.currentTarget, part, 'Prerequisite concept related to the current topic.')}
+            className={TERM}
             data-testid={`prereq-${part}`}
+            data-place={place?.term === termLower ? '' : undefined}
           >
             {part}
           </button>
@@ -190,7 +223,7 @@ export function MarkdownRenderer({ content, terms = [], prerequisiteTerms = [], 
   const normalizedContent = normalizeDisplayMath(content);
 
   return (
-    <div className="study-prose prose prose-stone dark:prose-invert max-w-none prose-headings:font-normal prose-code:before:content-none prose-code:after:content-none [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-2">
+    <div ref={rootRef} className="study-prose prose prose-stone dark:prose-invert max-w-none prose-headings:font-normal prose-code:before:content-none prose-code:after:content-none [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-2">
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false, errorColor: 'inherit' }]]}
