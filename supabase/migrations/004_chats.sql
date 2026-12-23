@@ -13,7 +13,17 @@ CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON public.chats (user_id, upda
 
 ALTER TABLE public.chats ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Users manage their own notebooks" ON public.chats;
+-- Any one policy that allows a row is enough, so an older, looser policy would undo the one below
+DO $$
+DECLARE
+  old_policy text;
+BEGIN
+  FOR old_policy IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'chats' LOOP
+    EXECUTE format('DROP POLICY %I ON public.chats', old_policy);
+  END LOOP;
+END;
+$$;
+
 CREATE POLICY "Users manage their own notebooks" ON public.chats
   FOR ALL TO authenticated
   USING ((SELECT auth.uid()) = user_id)
