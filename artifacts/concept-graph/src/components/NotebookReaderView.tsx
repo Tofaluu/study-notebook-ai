@@ -548,7 +548,7 @@ export function NotebookReaderView({
                                   ct.explanation.prerequisiteTerms.length > 0 && (
                                     <div className="mb-6 flex flex-wrap items-center gap-1.5">
                                       <span className="text-xs text-muted-foreground mr-1">
-                                        Builds on:
+                                        Related:
                                       </span>
                                       {ct.explanation.prerequisiteTerms.map((prereq) => {
                                         const isExplored = conceptTabs.some(
@@ -563,7 +563,7 @@ export function NotebookReaderView({
                                             onClick={() =>
                                               handleReaderTermClick(
                                                 prereq,
-                                                `Prerequisite concept for ${ct.term}.`,
+                                                `Mentioned on the page about ${ct.term}.`,
                                                 ct.id
                                               )
                                             }

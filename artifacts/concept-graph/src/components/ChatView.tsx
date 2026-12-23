@@ -1,11 +1,8 @@
 import React, { useRef, useLayoutEffect, useCallback, useEffect } from 'react';
 import type { StudyModel } from '@workspace/api-client-react';
 import { Chat, HistoryItem } from '@/lib/db';
-import { buildConceptMap } from '@workspace/study-core';
 import { DEMO_SOURCE_ID } from '@/lib/demo';
 import { isUnanswered, titleFrom } from '@/lib/history-edits';
-import { mapPagesOf } from '@/lib/map-pages';
-import { AnswerPath } from './AnswerPath';
 import { Composer } from './Composer';
 import { DemoBanner, QuestionBubble, Welcome } from './ChatParts';
 import { NotebookCard } from './NotebookCard';
@@ -30,13 +27,11 @@ interface ChatViewProps {
   onFollowUp: (selectedText: string, question: string, answerContext: string) => void;
   onAddSources: (sources: any[]) => void;
   onOpenDemo: () => void;
-  onShowMap: () => void;
 }
 
-export const ChatView = React.memo(function ChatView({ chat, model, onModelChange, isVisible, onAddHistory, onRemoveHistory, onRemoveHistoryItems, onUpdateHistoryItem, onRename, onTermClick, onFollowUp, onAddSources, onOpenDemo, onShowMap }: ChatViewProps) {
+export const ChatView = React.memo(function ChatView({ chat, model, onModelChange, isVisible, onAddHistory, onRemoveHistory, onRemoveHistoryItems, onUpdateHistoryItem, onRename, onTermClick, onFollowUp, onAddSources, onOpenDemo }: ChatViewProps) {
   const [prompt, setPrompt] = React.useState('');
   const [newNoteId, setNewNoteId] = React.useState<string | null>(null);
-  const map = React.useMemo(() => buildConceptMap(mapPagesOf(chat)), [chat.history, chat.tabs, chat.closedConcepts, chat.sources]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const answer = useStudyAnswer();
   // Set while the question being answered is the one that named the notebook, so stopping it can undo that
@@ -245,7 +240,6 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                     onDelete={() => deleteCard(item, index)}
                     onTermClick={onTermClick}
                     onFollowUp={onFollowUp}
-                    path={<AnswerPath map={map} answerId={item.id} onOpenConcept={onTermClick} onShowMap={onShowMap} />}
                     /* The card is there at once and its text comes in, once per page load. A new answer and the
                        demo, which opens at the top, write themselves in; a saved notebook opens at its latest
                        answer, so its text fades in instead. */

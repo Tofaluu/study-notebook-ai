@@ -40,7 +40,7 @@ export function toMarkdown({ title, updatedAt, chapters, conceptTabs, conceptFol
       if (ct.explanation) {
         if (ct.explanation.prerequisiteTerms?.length) {
           lines.push(
-            `*Prerequisites: ${ct.explanation.prerequisiteTerms.join(', ')}*\n`
+            `*Related: ${ct.explanation.prerequisiteTerms.join(', ')}*\n`
           );
         }
         lines.push(`${ct.explanation.answerMarkdown}\n`);

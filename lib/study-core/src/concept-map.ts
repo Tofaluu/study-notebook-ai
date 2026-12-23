@@ -9,8 +9,6 @@ export interface MapPage {
   text?: string;
   links: Array<{ term: string; definition?: string }>;
   openedFrom?: string;
-  /** False for a page that exists but hasn't been opened; its links are known, so they are drawn too */
-  opened?: boolean;
   /** How the reader's check of this page went */
   check?: CheckResult;
 }
@@ -24,10 +22,6 @@ export interface MapNode {
   check?: CheckResult;
   /** The page to go to, when there is one already */
   pageId?: string;
-  /** How many other concepts build on this one, by the arrows on the map */
-  supports: number;
-  /** The concepts this one builds on, by the same arrows */
-  needs: string[];
 }
 
 export interface MapEdge {
@@ -52,7 +46,7 @@ function firstSentence(markdown = ""): string | undefined {
   return plain?.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? plain;
 }
 
-/** Joins a notebook's pages into one graph: answers point to the concepts they use, concepts to what they build on. */
+/** Joins a notebook's pages into one graph: each page points to the words on it. */
 export function buildConceptMap(pages: MapPage[]): ConceptMap {
   const nodes = new Map<string, MapNode>();
   const edges = new Map<string, MapEdge>();
@@ -60,19 +54,15 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
 
   for (const page of pages) {
     const id = nodeIdOf(page);
-    const opened = page.opened ?? true;
-    const existing = nodes.get(id);
-    if (existing?.opened) continue;
+    if (nodes.has(id)) continue;
     nodes.set(id, {
       id,
       kind: page.kind,
       label: page.kind === "concept" ? (page.term ?? page.title) : page.title,
       definition: page.kind === "concept" ? firstSentence(page.text) : undefined,
-      opened,
+      opened: true,
       check: page.check,
-      pageId: opened ? page.id : undefined,
-      supports: 0,
-      needs: [],
+      pageId: page.id,
     });
   }
 
@@ -85,7 +75,7 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
       const id = `concept:${conceptKey(link.term)}`;
       const node = nodes.get(id);
       if (!node) {
-        nodes.set(id, { id, kind: "concept", label: link.term, definition: link.definition, opened: false, supports: 0, needs: [] });
+        nodes.set(id, { id, kind: "concept", label: link.term, definition: link.definition, opened: false });
       } else if (link.definition) {
         // A definition written for the purpose beats a sentence lifted from the page
         node.definition = link.definition;
@@ -102,47 +92,7 @@ export function buildConceptMap(pages: MapPage[]): ConceptMap {
     if (parent) connect(nodeIdOf(parent), id);
   }
 
-  const map = { nodes: [...nodes.values()], edges: [...edges.values()] };
-  for (const { from, to } of withoutShortcuts(learningOrder(map).forward)) {
-    nodes.get(from)!.needs.push(to);
-    nodes.get(to)!.supports += 1;
-  }
-  return map;
-}
-
-/** The concepts a page uses. */
-export function conceptsOn(map: ConceptMap, pageId: string): MapNode[] {
-  const used = new Set(map.edges.filter((edge) => edge.from === pageId).map((edge) => edge.to));
-  return map.nodes.filter((node) => node.kind === "concept" && used.has(node.id));
-}
-
-export interface Suggestion {
-  node: MapNode;
-  /** The concept that was checked and not known, when this is something it builds on */
-  missed?: MapNode;
-}
-
-/**
- * What to do next: go over a concept that was checked and not known, then open a new one, then check one already read.
- * Within each, the concept most others build on comes first, since it makes the rest easier. When a missed concept
- * builds on something that is itself missed or unread, that comes first: it may be why.
- */
-export function suggestNext(map: ConceptMap, among = map.nodes): Suggestion | undefined {
-  const turn = (node: MapNode) => (node.check === "review" ? 0 : !node.opened ? 1 : 2);
-  const inTurn = (nodes: MapNode[]) =>
-    nodes
-      .filter((node) => node.kind === "concept" && node.check !== "known")
-      .sort((a, b) => turn(a) - turn(b) || b.supports - a.supports);
-
-  const [first] = inTurn(among);
-  if (!first) return undefined;
-  let node = first;
-  if (first.check === "review") {
-    const byId = new Map(map.nodes.map((each) => [each.id, each]));
-    const gapUnder = (above: MapNode) => inTurn(above.needs.map((id) => byId.get(id)!)).find((need) => turn(need) < 2);
-    for (let below = gapUnder(node); below; below = below.check === "review" ? gapUnder(below) : undefined) node = below;
-  }
-  return node === first ? { node } : { node, missed: first };
+  return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
 export interface Box {
@@ -154,33 +104,33 @@ export interface Box {
 
 export interface MapLayout {
   boxes: Map<string, Box>;
-  /** The links worth drawing all the time. The rest are implied by these, or run against the learning order. */
+  /** The links worth drawing all the time. The rest are implied by these, or point back up. */
   path: MapEdge[];
 }
 
 const GAP_X = 28;
 const ROW_GAP = 58;
-const WRAPPED_ROW_GAP = 18;
+const WRAPPED_ROW_GAP = 40;
 
 /**
- * Sorts concepts so each comes before what it builds on. Models often say two ideas need each other, so there may be
- * no perfect order: ideas that lean on others go first, ideas others lean on go last, and links that still point
- * backwards are left out.
+ * Sorts concepts into rows that keep lines short. It is not an order to learn them in: pages often mention each
+ * other. Pages that mention many go first, words mentioned by many go last, and links that still point back up are
+ * left out.
  */
-function learningOrder(map: ConceptMap): { layerOf: Map<string, number>; forward: MapEdge[] } {
+function arrange(map: ConceptMap): { layerOf: Map<string, number>; forward: MapEdge[] } {
   const isConcept = new Set(map.nodes.filter((node) => node.kind === "concept").map((node) => node.id));
   const between = map.edges.filter((edge) => isConcept.has(edge.from) && isConcept.has(edge.to));
-  const leaning = new Map<string, number>([...isConcept].map((id) => [id, 0]));
+  const mentions = new Map<string, number>([...isConcept].map((id) => [id, 0]));
   for (const { from, to } of between) {
-    leaning.set(from, leaning.get(from)! - 1);
-    leaning.set(to, leaning.get(to)! + 1);
+    mentions.set(from, mentions.get(from)! - 1);
+    mentions.set(to, mentions.get(to)! + 1);
   }
   // Ties go by name, so opening a page never rearranges the map
-  const order = [...isConcept].sort((a, b) => leaning.get(a)! - leaning.get(b)! || (a < b ? -1 : 1));
+  const order = [...isConcept].sort((a, b) => mentions.get(a)! - mentions.get(b)! || (a < b ? -1 : 1));
   const rank = new Map(order.map((id, i) => [id, i]));
   const forward = between.filter((edge) => rank.get(edge.from)! < rank.get(edge.to)!);
 
-  // Row 0 is for questions; a concept sits one row below the lowest thing that needs it
+  // Row 0 is for questions; a concept sits one row below the lowest page that mentions it
   const layerOf = new Map(map.nodes.map((node) => [node.id, isConcept.has(node.id) ? 1 : 0]));
   for (const id of order) {
     for (const edge of forward) {
@@ -205,7 +155,7 @@ function withoutShortcuts(edges: MapEdge[]): MapEdge[] {
 }
 
 /**
- * Lays the map out as a path to read: questions on top, foundations at the bottom. Rows wider than `maxWidth` wrap.
+ * Lays the map out with questions on top and their words below. Rows wider than `maxWidth` wrap.
  * The same notebook always gives the same map.
  */
 export function layoutMap(
@@ -213,7 +163,7 @@ export function layoutMap(
   sizes: Map<string, { width: number; height: number }>,
   maxWidth: number,
 ): MapLayout {
-  const { layerOf, forward } = learningOrder(map);
+  const { layerOf, forward } = arrange(map);
   const kindOf = new Map(map.nodes.map((node) => [node.id, node.kind]));
   const fromQuestions = map.edges.filter((edge) => kindOf.get(edge.from) !== "concept" && kindOf.get(edge.to) === "concept");
   const path = withoutShortcuts([...fromQuestions, ...forward]);
