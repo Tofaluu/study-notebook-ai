@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { FileText, Loader2, Trash2, UploadCloud } from 'lucide-react';
+import { FileText, Loader2, Plus, Trash2 } from 'lucide-react';
 import type { LectureSource } from '@workspace/api-client-react';
 import { MAX_SOURCE_CHARS, sourceLength } from '@workspace/study-core';
-import { readFiles } from '@/lib/read-files';
+import { ACCEPTED_FILES, readFiles } from '@/lib/read-files';
 import { SectionMenu } from '@/components/SectionMenu';
 import {
   AlertDialog,
@@ -20,7 +20,7 @@ interface MaterialsPanelProps {
   onSetSources: (sources: LectureSource[]) => void;
 }
 
-/** The notebook's lecture files, and the box that adds more. */
+/** The notebook's lecture files, and the button that adds more. */
 export function MaterialsPanel({ sources, onSetSources }: MaterialsPanelProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -86,20 +86,15 @@ export function MaterialsPanel({ sources, onSetSources }: MaterialsPanelProps) {
           setIsDragging(false);
           void addFiles(Array.from(e.dataTransfer.files));
         }}
-        className={`group flex h-28 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed bg-card transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.99] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${
-          isUploading ? 'cursor-wait opacity-70 border-border'
-            : isDragging ? 'cursor-copy border-primary bg-primary/10'
-            : 'cursor-pointer border-border hover:border-foreground/30 hover:bg-foreground/[0.03]'
+        className={`flex h-10 w-full items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.99] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${
+          isUploading ? 'cursor-wait border-border text-muted-foreground'
+            : isDragging ? 'cursor-copy border-primary bg-primary/10 text-foreground'
+            : 'cursor-pointer border-border/70 text-foreground hover:border-foreground/30 hover:bg-foreground/[0.03]'
         }`}
       >
-        <div className="flex flex-col items-center justify-center pt-4 pb-4">
-          {isUploading ? <Loader2 className="w-6 h-6 text-muted-foreground animate-spin mb-2" strokeWidth={1.75} /> : <UploadCloud className="w-6 h-6 text-muted-foreground group-hover:text-foreground mb-2 transition-colors" strokeWidth={1.75} />}
-          <p className="px-2 text-center text-sm font-medium text-foreground">
-            {isUploading ? 'Reading files…' : isDragging ? 'Drop to add' : 'Add PDFs or images'}
-          </p>
-          {!isUploading && !isDragging && <p className="text-xs text-muted-foreground">or drop them here</p>}
-        </div>
-        <input type="file" className="sr-only" aria-label="Add PDFs or images" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" multiple onChange={(e) => {
+        {isUploading ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" /> : <Plus className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />}
+        {isUploading ? 'Reading files…' : isDragging ? 'Drop to add' : 'Add a file'}
+        <input type="file" className="sr-only" title="PDFs or images. You can also drop them anywhere." accept={ACCEPTED_FILES} multiple onChange={(e) => {
               void addFiles(Array.from(e.target.files ?? []));
               e.target.value = '';
             }} disabled={isUploading} />

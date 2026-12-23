@@ -1,43 +1,92 @@
 import { useState } from 'react';
+import type { LectureSource } from '@workspace/api-client-react';
 import type { Chat, HistoryItem } from '@/lib/db';
+import { ACCEPTED_FILES, readFiles } from '@/lib/read-files';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { Reveal } from './Reveal';
 
+const EXAMPLES = ['Why does 0.1 + 0.2 not equal 0.3?', 'How does TCP open a connection?', 'What is an eigenvector?'];
+const SUMMARY_QUESTION = 'Summarize the key ideas in this material.';
+
+interface WelcomeProps {
+  chat: Chat;
+  onPickExample: (question: string) => void;
+  onAsk: (question: string) => void;
+  onAddSources: (sources: LectureSource[]) => void;
+  onOpenDemo: () => void;
+}
+
 /** What an empty notebook shows. */
-export function Welcome({ chat, onOpenDemo }: { chat: Chat; onOpenDemo: () => void }) {
+export function Welcome({ chat, onPickExample, onAsk, onAddSources, onOpenDemo }: WelcomeProps) {
+  const [isReading, setIsReading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const hasSources = chat.sources.length > 0;
+
+  const addFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setIsReading(true);
+    const result = await readFiles(files);
+    setIsReading(false);
+    setProblem(result.problem);
+    if (result.sources.length > 0) onAddSources(result.sources);
+  };
+
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-xl flex-col justify-center">
       <Reveal once={`welcome:${chat.id}`}>
-        <div className="space-y-3 mb-6">
-          <h2 className="font-serif text-3xl md:text-4xl font-semibold tracking-[-0.015em] text-foreground">
-            {chat.title === 'New Session' ? 'Begin your session.' : chat.title}
-          </h2>
-          <p className="text-base md:text-lg leading-relaxed text-muted-foreground">
-            Add lecture PDFs or images in the sidebar, then ask a question. Leave the box empty and press Send to get a summary of key concepts instead.
-          </p>
-        </div>
+        <h2 className="font-serif text-3xl font-semibold tracking-[-0.015em] text-foreground md:text-4xl">
+          {chat.title === 'New Session' ? 'What do you want to understand?' : chat.title}
+        </h2>
+        <p className="mt-3 text-base leading-relaxed text-muted-foreground md:text-lg">
+          Ask about anything. Click any word you don’t know, and your place is kept.
+        </p>
 
-        <div className="mb-8 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-border/60 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card">
-            <h3 className="text-sm font-semibold text-foreground mb-1">Click underlined terms</h3>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              See what a word means, or go deeper beside what you’re reading. Your place is kept.
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/60 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card">
-            <h3 className="text-sm font-semibold text-foreground mb-1">Highlight &amp; ask follow-up</h3>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Select any passage, then choose Ask about this.
-            </p>
-          </div>
-        </div>
-
-        {onOpenDemo && (
-          <Button variant="outline" onClick={onOpenDemo} className="self-start gap-2 shadow-xs">
-            Explore the demo notebook
+        {hasSources ? (
+          <Button onClick={() => onAsk(SUMMARY_QUESTION)} className="mt-8">
+            Summarize the key ideas
           </Button>
+        ) : (
+          <ul aria-label="Example questions" className="mt-8 flex flex-wrap gap-2">
+            {EXAMPLES.map((question) => (
+              <li key={question}>
+                <button
+                  type="button"
+                  onClick={() => onPickExample(question)}
+                  className="rounded-full border border-border bg-card px-4 py-2 text-left text-sm font-medium text-foreground transition-[transform,background-color,border-color] duration-150 ease-out hover:border-primary/50 hover:bg-accent/60 active:scale-[0.98] [@media(pointer:coarse)]:py-3"
+                >
+                  {question}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
+
+        <p className="mt-10 text-sm leading-relaxed text-muted-foreground">
+          {hasSources ? 'Answers will point to the pages they come from.' : 'Working from a lecture?'}{' '}
+          <label className={`font-semibold text-accent-foreground underline decoration-accent-foreground/40 underline-offset-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${isReading ? 'cursor-wait' : 'cursor-pointer hover:decoration-accent-foreground'}`}>
+            {isReading ? 'Reading your file…' : hasSources ? 'Add another file' : 'Add a PDF or image'}
+            <input
+              type="file"
+              className="sr-only"
+              accept={ACCEPTED_FILES}
+              multiple
+              disabled={isReading}
+              onChange={(e) => {
+                void addFiles(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {!hasSources && !isReading && ' and answers will point to its pages.'}
+        </p>
+        {problem && <p role="alert" className="mt-2 text-sm text-destructive">{problem}</p>}
+        <p className="mt-2 text-sm text-muted-foreground">
+          New here?{' '}
+          <button type="button" onClick={onOpenDemo} className="font-semibold text-accent-foreground underline decoration-accent-foreground/40 underline-offset-4 hover:decoration-accent-foreground">
+            Explore the demo notebook
+          </button>
+        </p>
       </Reveal>
     </div>
   );

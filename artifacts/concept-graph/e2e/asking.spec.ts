@@ -59,6 +59,24 @@ test('an answer cut off partway is reported, not saved', async ({ page }) => {
   await expect(page.getByRole('heading', { name: ANSWER.title })).toHaveCount(0);
 });
 
+test('an example fills the box, and a lecture added here can be summarized', async ({ page }) => {
+  await page.getByRole('button', { name: 'What is an eigenvector?' }).click();
+  await expect(composer(page)).toHaveValue('What is an eigenvector?');
+  await expect(composer(page)).toBeFocused();
+  await composer(page).fill('');
+  await expect(page.getByRole('button', { name: 'Send' }).filter({ visible: true })).toBeDisabled();
+
+  await page.getByLabel('Add a PDF or image').filter({ visible: true }).setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByLabel('Add a PDF or image').filter({ visible: true }).setInputFiles({ name: 'Transport.pdf', mimeType: 'application/pdf', buffer: pdf('A SYN opens it.') });
+
+  await page.route('**/api/study/explain', answerWith(ANSWER));
+  const asked = page.waitForRequest('**/api/study/explain');
+  await page.getByRole('button', { name: 'Summarize the key ideas' }).click();
+  expect((await asked).postDataJSON().sources).toHaveLength(1);
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toBeVisible();
+});
+
 test('stopping cancels the request and gives the question back', async ({ page }) => {
   await page.route('**/api/study/explain', () => { /* never answers */ });
   const cancelled = page.waitForEvent('requestfailed', (request) => request.url().includes('/study/explain'));
@@ -66,7 +84,7 @@ test('stopping cancels the request and gives the question back', async ({ page }
   await page.getByRole('button', { name: /Stop generating/ }).click();
   await cancelled;
   await expect(composer(page)).toHaveValue('How does TCP open a connection?');
-  await expect(page.getByRole('heading', { name: 'Begin your session.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to understand?' })).toBeVisible();
 });
 
 test('a guest without a key is offered sign-up or their own key', async ({ page }) => {
@@ -143,7 +161,7 @@ function pdf(text: string): Buffer {
 test('an uploaded PDF is read in the browser and its page opens from a citation', async ({ page }) => {
   const line = 'A SYN carries the initial sequence number.';
   // The box used to jump down once a file was listed
-  const box = page.locator('label', { has: page.getByLabel('Add PDFs or images') });
+  const box = page.locator('label', { has: page.getByLabel('Add a file', { exact: true }) });
   const before = await box.boundingBox();
   await page.locator('input[type="file"]').first().setInputFiles({ name: 'Transport.pdf', mimeType: 'application/pdf', buffer: pdf(line) });
   await expect(page.getByText('Transport.pdf')).toBeVisible();

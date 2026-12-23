@@ -43,7 +43,7 @@ test('the pre-generated follow-up tab shows the selected passage and answer', as
 
 test('the demo can be reopened from an empty notebook', async ({ page }) => {
   await page.getByRole('button', { name: 'New Notebook' }).click();
-  await expect(page.getByRole('heading', { name: 'Begin your session.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to understand?' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Explore the demo notebook' }).click();
   // Inactive notebooks stay mounted (hidden) for instant switching, so scope to the visible one

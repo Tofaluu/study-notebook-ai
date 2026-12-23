@@ -85,7 +85,7 @@ export function Composer({ value, onChange, hasSources, isPending, showsVoiceBar
             <Square className="h-4 w-4 fill-current" aria-hidden="true" />
           </Button>
         ) : (
-          <Button size="icon" aria-label="Send" className="h-[52px] w-[52px] shrink-0 rounded-lg" disabled={!value.trim() && !hasSources} onClick={onSend}>
+          <Button size="icon" aria-label="Send" className="h-[52px] w-[52px] shrink-0 rounded-lg" disabled={!value.trim()} onClick={onSend}>
             <Send className="ml-0.5 h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </Button>
         )}
