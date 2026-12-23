@@ -1,5 +1,4 @@
 import type { ProviderAdapter } from "./types";
-import { ProviderError } from "./provider-error";
 import { stripAdditionalProperties, stripDataUrlPrefix } from "./normalize";
 
 type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -44,16 +43,6 @@ export const gemini: ProviderAdapter = {
 
   extractText(payload) {
     return (payload as GenerateContentResponse).candidates?.[0]?.content?.parts?.[0]?.text;
-  },
-
-  toStreaming({ url, headers, body }) {
-    return { url: `${url.replace(":generateContent", ":streamGenerateContent")}?alt=sse`, headers, body };
-  },
-
-  extractDelta(event) {
-    const { error, candidates } = event as GenerateContentResponse & { error?: { code?: number; message?: string } };
-    if (error) throw new ProviderError(error.code ?? 500, error.message ?? "");
-    return candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") || undefined;
   },
 
   extractUsage(payload) {

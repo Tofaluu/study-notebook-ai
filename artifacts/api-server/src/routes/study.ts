@@ -10,7 +10,7 @@ import {
   ExplainSelectedPassageResponse,
   type LectureSource,
 } from "@workspace/api-zod";
-import { readPartialString, readQuiz, type StudyStreamEvent } from "@workspace/study-core";
+import { readQuiz } from "@workspace/study-core";
 import { DEFAULT_MODEL, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
 import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation, readVoiceAction } from "../llm/normalize";
 import { buildConceptPrompt, buildConceptQuizPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
@@ -103,8 +103,7 @@ const readExplanation = (raw: unknown, sources: LectureSource[]) =>
   withGroundedCitations(normalizeExplanation(raw), sources) as object;
 
 /**
- * Runs one study question for a route. A client that accepts NDJSON gets the title and text as they are written,
- * then the checked result; any other gets the result alone. Hanging up stops the model too.
+ * Runs one study question for a route. Hanging up stops the model too.
  */
 async function answerStudyTask(req: Request, res: Response, task: StudyTask): Promise<void> {
   const model = task.model ?? DEFAULT_MODEL;
@@ -129,39 +128,6 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
     if (!res.writableFinished) hangUp.abort();
   });
 
-  const streams = req.get("accept")?.includes("application/x-ndjson") ?? false;
-  const send = (event: StudyStreamEvent) => {
-    // Headers wait for the first event, so a request that fails outright still gets a real status code
-    if (!res.headersSent) {
-      res.writeHead(200, {
-        "Content-Type": "application/x-ndjson; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Accel-Buffering": "no",
-      });
-    }
-    res.write(`${JSON.stringify(event)}\n`);
-  };
-
-  let received = "";
-  let titleSent = false;
-  let textSent = 0;
-  const forward = (json: string) => {
-    received = json;
-    const text = readPartialString(json, "answerMarkdown") ?? "";
-    // The title is whole once the answer has started
-    if (!titleSent && text) {
-      const title = readPartialString(json, "title");
-      if (title) {
-        titleSent = true;
-        send({ type: "title", title });
-      }
-    }
-    if (text.length > textSent) {
-      send({ type: "text", text: text.slice(textSent) });
-      textSent = text.length;
-    }
-  };
-
   try {
     let usage: TokenUsage | undefined;
     const raw = await generateStructured({
@@ -174,32 +140,21 @@ async function answerStudyTask(req: Request, res: Response, task: StudyTask): Pr
       onUsage: (u) => {
         usage = u;
       },
-      ...(streams ? { onPartial: forward } : {}),
     });
 
     // A reply with nothing usable in it throws here, before it can cost a question
     const result = task.parse(raw);
     await access.consumeQuota(usage);
-    if (!streams) {
-      res.json(result);
-      return;
-    }
-    send({ type: "done", result });
-    res.end();
+    res.json(result);
   } catch (error) {
     if (hangUp.signal.aborted) {
-      // An answer stopped partway was still written, so it counts; one stopped before it started does not
-      if (textSent > 0) await access.consumeQuota(estimateUsage(task.prompt, received));
+      // The provider still charges for what it had written, so a stopped question counts
+      await access.consumeQuota(estimateUsage(task.prompt, ""));
       return;
     }
     req.log.error({ err: error, endpoint: task.endpoint }, "Study request failed");
     const { status, ...failure } = describeFailure(error);
-    if (res.headersSent) {
-      send({ type: "error", ...failure });
-      res.end();
-    } else {
-      res.status(status).json(failure);
-    }
+    res.status(status).json(failure);
   } finally {
     access.release();
   }

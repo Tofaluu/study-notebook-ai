@@ -1,4 +1,4 @@
-import { repairEscapedNewlines } from "./streaming";
+import { repairEscapedNewlines } from "./repair";
 
 export interface QuizItem {
   question: string;

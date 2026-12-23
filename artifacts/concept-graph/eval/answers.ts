@@ -42,12 +42,10 @@ const saved: object[] = [];
 
 async function evaluate(model: string, apiKey: string) {
   let usable = 0, quotes = 0, real = 0, rightSection = 0, cost = 0;
-  const firstWords: number[] = [];
   const whole: number[] = [];
 
   for (const question of questions) {
     const started = performance.now();
-    let first = 0;
     let usage: TokenUsage | undefined;
     try {
       const raw = await generateStructured({
@@ -58,7 +56,6 @@ async function evaluate(model: string, apiKey: string) {
         images: [],
         signal: AbortSignal.timeout(120_000),
         onUsage: (reported) => (usage = reported),
-        onPartial: () => (first ||= performance.now() - started),
       });
       const checked = withGroundedCitations(normalizeExplanation(raw), [source]) as object;
       const { title, answerMarkdown, terms, sourceRefs } = ExplainStudyTopicResponse.parse({ ...checked, generatedAt: new Date().toISOString() });
@@ -67,7 +64,6 @@ async function evaluate(model: string, apiKey: string) {
       quotes += sourceRefs.length;
       real += sourceRefs.filter((ref) => ref.verified).length;
       if (sourceRefs.some((ref) => ref.verified && right.includes(ref.pageNumber))) rightSection++;
-      firstWords.push(first);
       whole.push(performance.now() - started);
       saved.push({ model, ...question, title, answerMarkdown, terms: terms.map(({ term }) => term), sourceRefs });
     } catch (error) {
@@ -81,7 +77,6 @@ async function evaluate(model: string, apiKey: string) {
     usable: percent(usable, count),
     "quotes found in the book": percent(real, quotes),
     "cites the right section": percent(rightSection, count),
-    "first words": seconds(median(firstWords)),
     "whole answer": seconds(median(whole)),
     "cost each": `$${(cost / 1e6 / count).toFixed(4)}`,
   };

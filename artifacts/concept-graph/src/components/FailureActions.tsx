@@ -1,23 +1,6 @@
 import React from 'react';
-import { trimUnfinishedMarkdown } from '@workspace/study-core';
-import type { PartialAnswer, StudyFailure } from '@/hooks/use-study-stream';
+import type { StudyFailure } from '@/hooks/use-study-answer';
 import { Button } from '@/components/ui/button';
-import { MarkdownRenderer } from './MarkdownRenderer';
-import { PenWriter } from './PenWriter';
-
-/** An answer while it is being written. Terms are linked once the whole answer has arrived and been checked. */
-export function StreamingAnswer({ partial, children }: { partial: PartialAnswer; children?: React.ReactNode }) {
-  return (
-    <article aria-busy="true" className="w-full rounded-2xl border border-border/60 bg-card px-5 py-6 md:px-12 md:py-10">
-      <h2 className="mb-6 border-b border-border/50 pb-4 font-serif text-3xl font-semibold tracking-[-0.01em] text-foreground md:text-4xl">
-        {partial.title}
-      </h2>
-      {children}
-      <MarkdownRenderer content={trimUnfinishedMarkdown(partial.answerMarkdown)} />
-      <PenWriter variant="line" className="text-muted-foreground" />
-    </article>
-  );
-}
 
 const openSettings = () => window.dispatchEvent(new CustomEvent('open-settings', { detail: { tab: 'api' } }));
 const openSignUp = () => window.dispatchEvent(new CustomEvent('open-auth', { detail: { mode: 'signup' } }));

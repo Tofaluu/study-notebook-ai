@@ -83,7 +83,7 @@ describe("anthropic adapter", () => {
   });
 
   it("surfaces API errors and empty responses", () => {
-    expect(() => anthropic.extractText({ error: { message: "overloaded" } })).toThrow("API request failed (500): overloaded");
+    expect(() => anthropic.extractText({ error: { message: "overloaded" } })).toThrow("Anthropic API Error: overloaded");
     expect(() => anthropic.extractText({ content: [] })).toThrow("API returned an empty response");
   });
 });

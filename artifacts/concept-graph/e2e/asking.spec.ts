@@ -10,14 +10,7 @@ const ANSWER = {
   generatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-const stream = (route: Route, ...events: unknown[]) =>
-  route.fulfill({
-    contentType: 'application/x-ndjson',
-    body: events.map((event) => JSON.stringify(event)).join('\n') + '\n',
-  });
-
-const answerWith = (result: object) => (route: Route) =>
-  stream(route, { type: 'title', title: 'Draft' }, { type: 'text', text: 'Both sides' }, { type: 'done', result });
+const answerWith = (result: object) => (route: Route) => route.fulfill({ json: result });
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /^Ask/ }).filter({ visible: true });
 
@@ -31,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('button', { name: 'New Notebook' }).click();
 });
 
-test('a streamed answer lands in the notebook with its terms linked, and survives a reload', async ({ page }) => {
+test('an answer lands in the notebook with its terms linked, and survives a reload', async ({ page }) => {
   await page.route('**/api/study/explain', answerWith(ANSWER));
   await ask(page, 'How does TCP open a connection?');
 
@@ -60,10 +53,10 @@ test('a failed question can be retried, even after a reload, and never becomes a
 
 test('an answer cut off partway is reported, not saved', async ({ page }) => {
   await page.route('**/api/study/explain', (route) =>
-    stream(route, { type: 'title', title: 'Draft' }, { type: 'text', text: 'Both sides' }));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(ANSWER).slice(0, 120) }));
   await ask(page, 'How does TCP open a connection?');
-  await expect(page.getByRole('alert')).toContainText('connection dropped');
-  await expect(page.getByRole('heading', { name: 'Draft' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Check your connection');
+  await expect(page.getByRole('heading', { name: ANSWER.title })).toHaveCount(0);
 });
 
 test('stopping cancels the request and gives the question back', async ({ page }) => {
@@ -127,8 +120,12 @@ function pdf(text: string): Buffer {
 
 test('an uploaded PDF is read in the browser and its page opens from a citation', async ({ page }) => {
   const line = 'A SYN carries the initial sequence number.';
+  // The box used to jump down once a file was listed
+  const box = page.locator('label', { has: page.getByLabel('Add PDFs or images') });
+  const before = await box.boundingBox();
   await page.locator('input[type="file"]').first().setInputFiles({ name: 'Transport.pdf', mimeType: 'application/pdf', buffer: pdf(line) });
   await expect(page.getByText('Transport.pdf')).toBeVisible();
+  expect(await box.boundingBox()).toEqual(before);
 
   await page.route('**/api/study/explain', (route) => {
     const [source] = route.request().postDataJSON().sources;
