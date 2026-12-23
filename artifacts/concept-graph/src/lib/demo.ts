@@ -323,6 +323,9 @@ lets you compute the right-hand side at full accuracy, while evaluating $1 - \co
   },
 };
 
+/** Shown beside the demo's answer from the start: the page its first point comes from */
+export const DEMO_OPENING_PAGE = DEMO_ANSWER.sourceRefs[0];
+
 const DEMO_FOLLOW_UP: SelectedPassageExplanation = {
   title: 'Why 0.5 Is Exact but 0.1 Is Not',
   answerMarkdown: String.raw`The difference comes down to the denominator. A number can be stored exactly only if it is a binary fraction that terminates within the 53 bits of the significand.

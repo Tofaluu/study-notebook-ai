@@ -14,6 +14,25 @@ test('opens the demo notebook on a first visit', async ({ page }) => {
   await expect(page.getByText('Floating-Point Lecture.pdf').first()).toBeVisible();
 });
 
+test('the demo opens beside the page its answer comes from, until that is closed', async ({ page }) => {
+  const panel = page.getByRole('dialog', { name: 'Floating-Point Lecture.pdf, page 2' });
+  await expect(panel.getByTestId('quote-mark').first()).toBeVisible();
+  // Nobody asked for it, so it leaves the keyboard alone
+  await expect(panel.locator(':focus')).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'Close page' }).click();
+  await page.reload();
+  await expect(page.getByTestId('demo-banner')).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});
+
+test('on a narrower screen the demo waits to be asked for a page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(page.getByTestId('demo-banner')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('clicking an underlined term opens its pre-generated concept tab', async ({ page }) => {
   const apiCalls: string[] = [];
   page.on('request', (request) => {
