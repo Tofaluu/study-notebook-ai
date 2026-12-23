@@ -36,8 +36,8 @@ export const gemini: ProviderAdapter = {
           responseMimeType: "application/json",
           // Gemini's responseSchema rejects the additionalProperties keyword
           responseSchema: stripAdditionalProperties(schema),
-          // It thinks hard by default. On 3.8 Flash, low cut the wait by a third and scored the same on 20 book questions
-          ...(model === "gemini-helium" && { thinkingConfig: { thinkingLevel: "low" } }),
+          // They think hard by default. On 3.8 Flash, low cut the wait by a third and scored the same on 20 book questions
+          ...(["gemini-helium", "gemini-4-neon"].includes(model) && { thinkingConfig: { thinkingLevel: "low" } }),
         },
       },
     };

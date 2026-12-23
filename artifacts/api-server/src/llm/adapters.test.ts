@@ -121,8 +121,8 @@ describe("gemini adapter", () => {
     expect(gemini.extractUsage?.({ usageMetadata })).toEqual({ inputTokens: 100, outputTokens: 100 });
   });
 
-  it("asks Helium to think less", () => {
-    expect(gemini.buildRequest({ ...request, model: "gemini-helium" }).body).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: "low" } } });
+  it.each(["gemini-helium", "gemini-4-neon"])("asks %s to think less", (model) => {
+    expect(gemini.buildRequest({ ...request, model }).body).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: "low" } } });
     expect(JSON.stringify(gemini.buildRequest({ ...request, model: "gemini-4-carbon" }).body)).not.toContain("thinkingConfig");
   });
 });
