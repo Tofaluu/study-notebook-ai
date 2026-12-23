@@ -269,8 +269,8 @@ describe("Billing & Subscription Quota Pipeline", () => {
       budgetLimitMicros: number;
       usagePercent: number;
     };
-    // gpt-6-luna: 2000 * $0.25/1M + 1000 * $1.00/1M = 500 + 1000 = 1500 micro-dollars ($0.0015)
-    expect(proStatusBody.budgetUsedMicros).toBe(1500);
+    // gpt-6-luna: 2000 * $0.10/1M + 1000 * $0.50/1M = 200 + 500 = 700 micro-dollars ($0.0007)
+    expect(proStatusBody.budgetUsedMicros).toBe(700);
     expect(proStatusBody.budgetLimitMicros).toBe(PRO_BUDGET_LIMIT_MICROS);
     expect(proStatusBody.usagePercent).toBe(1);
 

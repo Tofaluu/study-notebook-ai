@@ -8,6 +8,7 @@ interface GenerateContentResponse {
   usageMetadata?: {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
+    thoughtsTokenCount?: number;
   };
 }
 
@@ -50,7 +51,8 @@ export const gemini: ProviderAdapter = {
     if (!meta) return undefined;
     return {
       inputTokens: typeof meta.promptTokenCount === "number" ? meta.promptTokenCount : 0,
-      outputTokens: typeof meta.candidatesTokenCount === "number" ? meta.candidatesTokenCount : 0,
+      // Thinking is billed as output but reported on its own
+      outputTokens: (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
     };
   },
 };
