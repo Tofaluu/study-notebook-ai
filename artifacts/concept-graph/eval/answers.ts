@@ -25,7 +25,7 @@ const args = process.argv;
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 const models = [
-  { model: "gemini-3.8-flash", key: process.env.GEMINI_API_KEY },
+  { model: "gemini-helium", key: process.env.GEMINI_API_KEY },
   { model: "gpt-6-luna", key: process.env.OPENAI_API_KEY },
   { model: "claude-haiku-4-5", key: process.env.ANTHROPIC_API_KEY },
 ].filter((entry): entry is { model: string; key: string } => !!entry.key);

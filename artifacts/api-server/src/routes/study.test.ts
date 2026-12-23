@@ -173,7 +173,7 @@ describe("POST /api/study/concepts/explain", () => {
     mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "LIFO", answerMarkdown: "Last in." }) }] } }] });
     const response = await post(
       "/study/concepts/explain",
-      { term: "LIFO", context: "A stack is LIFO.", sources: [], model: "gemini-3.8-flash" },
+      { term: "LIFO", context: "A stack is LIFO.", sources: [], model: "gemini-helium" },
       { "x-gemini-api-key": "key" },
     );
     expect(await response.json()).toEqual({ title: "LIFO", answerMarkdown: "Last in.", prerequisiteTerms: [], sourceRefs: [] });
@@ -184,7 +184,7 @@ describe("POST /api/study/concepts/quiz", () => {
   const ask = () =>
     post(
       "/study/concepts/quiz",
-      { term: "Stack", answerMarkdown: "A stack is LIFO.", model: "gemini-3.8-flash", sources: [lecture] },
+      { term: "Stack", answerMarkdown: "A stack is LIFO.", model: "gemini-helium", sources: [lecture] },
       { "x-gemini-api-key": "key" },
     );
   const lecture = { id: "s1", name: "L1.pdf", type: "pdf", text: "", pageCount: 1, pages: [{ pageNumber: 1, text: "A stack is last in, first out." }] };
@@ -245,7 +245,7 @@ describe("POST /api/study/voice/transcribe", () => {
     const providerFetch = mockProvider({ candidates: [{ content: { parts: [{ text: " why is zero point one inexact " }] } }] });
     const response = await post(
       "/study/voice/transcribe",
-      { audio, mimeType: "audio/wav", model: "gemini-3.8-flash" },
+      { audio, mimeType: "audio/wav", model: "gemini-helium" },
       { "x-gemini-api-key": "key" },
     );
     expect(await response.json()).toEqual({ text: "why is zero point one inexact" });

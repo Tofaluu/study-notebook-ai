@@ -22,7 +22,7 @@ export const HealthCheckResponse = zod.object({
  */
 export const ExplainStudyTopicBody = zod.object({
   "prompt": zod.string(),
-  "model": zod.enum(['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
+  "model": zod.enum(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -67,7 +67,7 @@ export const ExplainStudyTopicResponse = zod.object({
 export const ExplainTechnicalConceptBody = zod.object({
   "term": zod.string(),
   "context": zod.string(),
-  "model": zod.enum(['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
+  "model": zod.enum(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -107,7 +107,7 @@ export const quizConceptBodyAnswerMarkdownMax = 20000;
 export const QuizConceptBody = zod.object({
   "term": zod.string(),
   "answerMarkdown": zod.string().max(quizConceptBodyAnswerMarkdownMax).describe('The concept page the student has just read.'),
-  "model": zod.enum(['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
+  "model": zod.enum(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -158,7 +158,7 @@ export const ExplainSelectedPassageBody = zod.object({
   "selectedText": zod.string().min(1).max(explainSelectedPassageBodySelectedTextMax),
   "question": zod.string().min(1).max(explainSelectedPassageBodyQuestionMax),
   "answerContext": zod.string().max(explainSelectedPassageBodyAnswerContextMax),
-  "model": zod.enum(['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
+  "model": zod.enum(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon', 'gpt-6-luna', 'gpt-6.1-sol', 'claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1']).optional(),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),

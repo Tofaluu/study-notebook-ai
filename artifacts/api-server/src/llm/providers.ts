@@ -4,7 +4,7 @@ import { openai } from "./openai";
 import { throwIfRefused } from "./provider-error";
 import type { ProviderAdapter, StructuredRequest, TokenUsage } from "./types";
 
-export const DEFAULT_MODEL = "gemini-3.8-flash";
+export const DEFAULT_MODEL = "gemini-helium";
 const REQUEST_TIMEOUT_MS = 90_000;
 
 export function resolveProvider(model: string = DEFAULT_MODEL): ProviderAdapter {

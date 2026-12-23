@@ -272,7 +272,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
           <ConceptView
             tab={tab}
             sources={chat.sources}
-            model={tab.model ?? selectedModel}
+            model={isStudyModel(tab.model) ? tab.model : selectedModel}
             onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
             onShowMap={() => setView('map')}
             onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
@@ -289,7 +289,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
         <FollowUpView
           tab={tab}
           sources={chat.sources}
-          model={tab.model ?? selectedModel}
+          model={isStudyModel(tab.model) ? tab.model : selectedModel}
           onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
           onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
           onFollowUp={(selectedText, question, answerContext) =>
