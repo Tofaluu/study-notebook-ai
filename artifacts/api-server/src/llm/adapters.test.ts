@@ -110,4 +110,19 @@ describe("gemini adapter", () => {
     expect(gemini.extractText({ candidates: [{ content: { parts: [{ text: "{}" }] } }] })).toBe("{}");
     expect(gemini.extractText({})).toBeUndefined();
   });
+
+  it("joins a reply sent in pieces and leaves out the model's thoughts", () => {
+    const parts = [{ text: "Hmm", thought: true }, { text: '{"a":' }, { text: "1}" }];
+    expect(gemini.extractText({ candidates: [{ content: { parts } }] })).toBe('{"a":1}');
+  });
+
+  it("counts thinking as output, as Google bills it", () => {
+    const usageMetadata = { promptTokenCount: 100, candidatesTokenCount: 40, thoughtsTokenCount: 60 };
+    expect(gemini.extractUsage?.({ usageMetadata })).toEqual({ inputTokens: 100, outputTokens: 100 });
+  });
+
+  it("asks Helium to think less", () => {
+    expect(gemini.buildRequest({ ...request, model: "gemini-helium" }).body).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: "low" } } });
+    expect(JSON.stringify(gemini.buildRequest({ ...request, model: "gemini-4-carbon" }).body)).not.toContain("thinkingConfig");
+  });
 });

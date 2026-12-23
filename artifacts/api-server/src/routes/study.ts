@@ -54,7 +54,7 @@ function getApiKey(req: Request, provider: ProviderAdapter): string | undefined 
 }
 
 function missingKeyMessage(provider: ProviderAdapter, action: string): string {
-  return `Your ${provider.displayName} API key is not configured. Sign up via Plan & Usage for 15 free questions on Gemini Flash, or add your own key in API Key Settings to ${action}.`;
+  return `Your ${provider.displayName} API key is not configured. Sign up via Plan & Usage for 15 free questions on Gemini, or add your own key in API Key Settings to ${action}.`;
 }
 
 function describeDenial(
@@ -67,7 +67,7 @@ function describeDenial(
       status: 402,
       code: access.reason,
       title: "Pro Plan or API Key Required",
-      error: `This model requires the Pro Plan or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to Gemini 3.8 Flash to use your free questions.`,
+      error: `This model requires the Pro Plan or your own ${provider.displayName} API key. Upgrade in Plan & Usage, add your key in API Key Settings, or switch to Gemini Helium to use your free questions.`,
     };
   }
 
@@ -246,7 +246,7 @@ router.post("/study/voice/action", async (req, res) => {
 
   const requestedModel = typeof req.body?.model === "string" ? req.body.model : undefined;
   // Choose the fastest, lowest-cost micro-tier model for voice command classification
-  let fastModel = "gemini-3.1-flash-lite";
+  let fastModel = "gemini-3.5-flash-lite";
   if (requestedModel?.startsWith("gpt-")) {
     fastModel = "gpt-6-luna"; // fastest OpenAI tier
   } else if (requestedModel?.startsWith("claude-")) {
@@ -323,7 +323,7 @@ router.post("/study/voice/transcribe", async (req, res) => {
   for (const id of order) {
     const access = await resolveExecutionAccess({
       req,
-      model: id === "openai" ? "gpt-6-luna" : "gemini-3.8-flash",
+      model: id === "openai" ? "gpt-6-luna" : DEFAULT_MODEL,
       provider: id,
       userProvidedKey: getApiKey(req, TRANSCRIBERS[id]),
     });
@@ -339,7 +339,7 @@ router.post("/study/voice/transcribe", async (req, res) => {
       eventName: "ai_query",
       properties: {
         endpoint: "transcribe",
-        model: requestedModel || "gemini-3.8-flash",
+        model: requestedModel || DEFAULT_MODEL,
         provider: order[0],
         authMode: "denied",
         reason: "missing_key",
@@ -355,7 +355,7 @@ router.post("/study/voice/transcribe", async (req, res) => {
   logStudyAccess(
     selectedAccess,
     "transcribe",
-    selectedProvider === "openai" ? "gpt-6-luna" : "gemini-3.8-flash",
+    selectedProvider === "openai" ? "gpt-6-luna" : DEFAULT_MODEL,
     selectedProvider,
   );
 

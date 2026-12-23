@@ -116,7 +116,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
       body: JSON.stringify({
         prompt: "Explain binary search",
         sources: [],
-        model: "gemini-3.8-flash",
+        model: "gemini-helium",
       }),
     });
 
@@ -146,7 +146,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const explainRes = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader },
-      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
     });
 
     expect(explainRes.status).toBe(500);
@@ -163,7 +163,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const reply = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+      body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
     });
     expect(reply.ok).toBe(false);
     const status = (await (await realFetch(`${baseUrl}/api/billing/status`, { headers })).json()) as { queriesUsed: number };
@@ -180,7 +180,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
       realFetch(`${baseUrl}/api/study/explain`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
       });
 
     const statuses = (await Promise.all([ask(), ask(), ask(), ask(), ask()])).map((response) => response.status);
@@ -197,12 +197,12 @@ describe("Billing & Subscription Quota Pipeline", () => {
     });
     const userId = "user-pro-parallel";
     // Room for one full question and a bit
-    await updateSubscription(userId, { plan: "pro", budgetLimitMicros: 1_000_000, budgetUsedMicros: 1_000_000 - 10_000 });
+    await updateSubscription(userId, { plan: "pro", budgetLimitMicros: 1_000_000, budgetUsedMicros: 1_000_000 - 100_000 });
     const ask = () =>
       realFetch(`${baseUrl}/api/study/explain`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer test-user:${userId}:pro@test.com` },
-        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-3.8-flash" }),
+        body: JSON.stringify({ prompt: "What is a heap?", sources: [], model: "gemini-helium" }),
       });
 
     const statuses = (await Promise.all([ask(), ask(), ask(), ask()])).map((response) => response.status);
@@ -269,7 +269,7 @@ describe("Billing & Subscription Quota Pipeline", () => {
     const limitRes = await realFetch(`${baseUrl}/api/study/explain`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader },
-      body: JSON.stringify({ prompt: "16th question", sources: [], model: "gemini-3.8-flash" }),
+      body: JSON.stringify({ prompt: "16th question", sources: [], model: "gemini-helium" }),
     });
     const limitBody = (await limitRes.json()) as { title: string; error: string };
     expect(limitBody.title).toBe("Free Limit Reached");
@@ -321,8 +321,8 @@ describe("Billing & Subscription Quota Pipeline", () => {
       budgetLimitMicros: number;
       usagePercent: number;
     };
-    // gpt-6-luna: 2000 * $0.25/1M + 1000 * $1.00/1M = 500 + 1000 = 1500 micro-dollars ($0.0015)
-    expect(proStatusBody.budgetUsedMicros).toBe(1500);
+    // gpt-6-luna: 2000 * $0.10/1M + 1000 * $0.50/1M = 200 + 500 = 700 micro-dollars ($0.0007)
+    expect(proStatusBody.budgetUsedMicros).toBe(700);
     expect(proStatusBody.budgetLimitMicros).toBe(PRO_BUDGET_LIMIT_MICROS);
     expect(proStatusBody.usagePercent).toBe(1);
 

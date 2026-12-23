@@ -229,7 +229,7 @@ export function SettingsModal() {
                     <div>
                       <h3 className="text-base font-semibold text-foreground">Guest session</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Sign up to get 15 free questions on Gemini Flash without needing your own API key.
+                        Sign up to get 15 free questions on Gemini without needing your own API key.
                       </p>
                     </div>
                     {hasAnyByokKey && (
@@ -340,7 +340,7 @@ export function SettingsModal() {
                   <div>
                     <p className="font-medium text-foreground">Free</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      15 questions on Gemini Flash, plus unlimited use with your own API keys.
+                      15 questions on Gemini, plus unlimited use with your own API keys.
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">$0</span>

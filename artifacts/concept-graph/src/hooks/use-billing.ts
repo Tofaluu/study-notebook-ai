@@ -38,7 +38,7 @@ const DEFAULT_BILLING_STATUS: BillingStatus = {
   usagePercent: 0,
   remaining: 15,
   currentPeriodEnd: null,
-  freeEligibleModels: ['gemini-3.1-flash-lite', 'gemini-3.8-flash'],
+  freeEligibleModels: ['gemini-3.5-flash-lite', 'gemini-helium'],
   stripeConfigured: false,
   serverKeysConfigured: {
     gemini: false,

@@ -5,7 +5,7 @@ describe("resolveProvider", () => {
   it.each([
     ["gpt-6-luna", "openai"],
     ["claude-sonnet-5-5", "anthropic"],
-    ["gemini-3.8-flash", "gemini"],
+    ["gemini-helium", "gemini"],
     [undefined, "gemini"],
   ])("routes %s to %s", (model, expected) => {
     expect(resolveProvider(model).id).toBe(expected);
@@ -31,14 +31,14 @@ describe("generateStructured", () => {
 
   it("includes the provider status and body when the request fails", async () => {
     const fetchImpl = vi.fn(async () => new Response("bad key", { status: 401 }));
-    await expect(generateStructured({ ...base, model: "gemini-3.8-flash" }, fetchImpl)).rejects.toThrow(
+    await expect(generateStructured({ ...base, model: "gemini-helium" }, fetchImpl)).rejects.toThrow(
       "API request failed (401): bad key",
     );
   });
 
   it("rejects an empty structured response", async () => {
     const fetchImpl = vi.fn(async () => Response.json({ candidates: [] }));
-    await expect(generateStructured({ ...base, model: "gemini-3.8-flash" }, fetchImpl)).rejects.toThrow(
+    await expect(generateStructured({ ...base, model: "gemini-helium" }, fetchImpl)).rejects.toThrow(
       "API returned an empty response",
     );
   });
