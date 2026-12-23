@@ -86,6 +86,11 @@ export const ExplainTechnicalConceptBody = zod.object({
 export const ExplainTechnicalConceptResponse = zod.object({
   "title": zod.string(),
   "answerMarkdown": zod.string(),
+  "terms": zod.array(zod.object({
+  "term": zod.string(),
+  "contextSnippet": zod.string(),
+  "plainDefinition": zod.string()
+})).optional().describe('The hard words on the page, with their meanings. Pages saved before these existed only have prerequisiteTerms.'),
   "prerequisiteTerms": zod.array(zod.string()),
   "sourceRefs": zod.array(zod.object({
   "sourceId": zod.string(),

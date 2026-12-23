@@ -17,9 +17,8 @@ export function mapPagesOf(chat: Chat): MapPage[] {
   }
   for (const tab of [...chat.tabs, ...(chat.closedConcepts ?? [])]) {
     if (tab.type === 'chat') continue;
-    const links = !tab.explanation ? []
-      : 'prerequisiteTerms' in tab.explanation ? tab.explanation.prerequisiteTerms.map((term) => ({ term }))
-      : tab.explanation.terms.map((term) => ({ term: term.term, definition: term.plainDefinition }));
+    const links = tab.explanation?.terms?.map((term) => ({ term: term.term, definition: term.plainDefinition }))
+      ?? (tab.explanation && 'prerequisiteTerms' in tab.explanation ? tab.explanation.prerequisiteTerms.map((term) => ({ term })) : []);
     pages.push({
       id: tab.id,
       kind: tab.type,

@@ -137,6 +137,22 @@ test('text dragged over in an answer stays highlighted and can be copied', async
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('This is the three-way handshake.');
 });
 
+test('a word on a concept page shows its meaning too', async ({ page }) => {
+  await page.route('**/api/study/explain', answerWith(ANSWER));
+  await page.route('**/api/study/concepts/explain', answerWith({
+    title: 'Sequence numbers',
+    answerMarkdown: 'Each side sends an acknowledgment for what arrived.',
+    terms: [{ term: 'acknowledgment', contextSnippet: '', plainDefinition: 'A reply that says data arrived.' }],
+    prerequisiteTerms: ['acknowledgment'],
+    sourceRefs: [],
+  }));
+  await ask(page, 'How does TCP open a connection?');
+  await page.getByTestId('term-sequence numbers').click();
+  await page.getByRole('button', { name: 'Go deeper' }).click();
+  await page.getByTestId('term-acknowledgment').click();
+  await expect(page.getByRole('dialog', { name: 'What acknowledgment means' })).toContainText('A reply that says data arrived.');
+});
+
 /** A one-page PDF containing one line of text. */
 function pdf(text: string): Buffer {
   const content = `BT /F1 18 Tf 40 700 Td (${text}) Tj ET`;

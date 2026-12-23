@@ -46,10 +46,10 @@ export const technicalConceptSchema: JsonSchema = {
   properties: {
     title: { type: "string" },
     answerMarkdown: { type: "string" },
-    prerequisiteTerms: { type: "array", items: { type: "string" } },
+    terms: explainableTermsSchema,
     sourceRefs: { type: "array", items: pageReferenceSchema },
   },
-  required: ["title", "answerMarkdown", "prerequisiteTerms", "sourceRefs"],
+  required: ["title", "answerMarkdown", "terms", "sourceRefs"],
   additionalProperties: false,
 };
 

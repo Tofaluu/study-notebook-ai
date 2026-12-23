@@ -299,6 +299,11 @@ components:
           type: string
         answerMarkdown:
           type: string
+        terms:
+          type: array
+          description: The hard words on the page, with their meanings. Pages saved before these existed only have prerequisiteTerms.
+          items:
+            $ref: "#/components/schemas/ExplainableTerm"
         prerequisiteTerms:
           type: array
           items:
