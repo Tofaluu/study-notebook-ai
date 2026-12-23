@@ -12,18 +12,21 @@ export const PRO_BUDGET_LIMIT_USD = 10;
 export const PRO_BUDGET_LIMIT_MICROS = 10_000_000;
 
 /**
- * Per-1M-token wholesale API rates in USD (1 token = rate micro-dollars).
+ * Per-1M-token wholesale API rates in USD (1 token = rate micro-dollars), from each provider's pricing page on
+ * 2026-12-22. The Pro budget is only as right as these, so check them whenever a model is added.
  */
 export const MODEL_TOKEN_RATES_USD_PER_1M: Record<string, { input: number; output: number }> = {
-  "gemini-3.1-flash-lite": { input: 0.1, output: 0.4 },
-  "gemini-3.8-flash": { input: 0.15, output: 0.6 },
-  "gemini-3.1-pro-preview": { input: 1.25, output: 5.0 },
-  "gpt-6-luna": { input: 0.25, output: 1.0 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
+  // Its price from January 1, 2027; half this until then
+  "gemini-3.8-flash": { input: 1.5, output: 7.5 },
+  "gemini-3.1-pro-preview": { input: 2.0, output: 12.0 },
+  "gpt-6-luna": { input: 0.1, output: 0.5 },
+  // No longer on the pricing page; this is its last known rate
   "gpt-6.1-sol": { input: 2.5, output: 10.0 },
-  "claude-haiku-4-5": { input: 0.8, output: 4.0 },
-  "claude-sonnet-5-5": { input: 3.0, output: 15.0 },
-  "claude-opus-5-5": { input: 15.0, output: 75.0 },
-  "claude-fable-5-1": { input: 15.0, output: 75.0 },
+  "claude-haiku-4-5": { input: 1.0, output: 5.0 },
+  "claude-sonnet-5-5": { input: 2.0, output: 10.0 },
+  "claude-opus-5-5": { input: 4.0, output: 20.0 },
+  "claude-fable-5-1": { input: 10.0, output: 50.0 },
 };
 
 export function calculateTokenCostMicros(model: string, usage?: TokenUsage): number {

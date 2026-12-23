@@ -110,4 +110,9 @@ describe("gemini adapter", () => {
     expect(gemini.extractText({ candidates: [{ content: { parts: [{ text: "{}" }] } }] })).toBe("{}");
     expect(gemini.extractText({})).toBeUndefined();
   });
+
+  it("counts thinking as output, as Google bills it", () => {
+    const usageMetadata = { promptTokenCount: 100, candidatesTokenCount: 40, thoughtsTokenCount: 60 };
+    expect(gemini.extractUsage?.({ usageMetadata })).toEqual({ inputTokens: 100, outputTokens: 100 });
+  });
 });
