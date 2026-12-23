@@ -225,7 +225,7 @@ export function exportPdf({ title, updatedAt, chapters, conceptTabs, followUpTab
               const ctBody = extractLatexBodyHtml(`notebook-concept-${ct.id}`);
               const prereqs =
                 ct.explanation?.prerequisiteTerms && ct.explanation.prerequisiteTerms.length > 0
-                  ? `<p class="latex-prereq"><em>Prerequisites:</em> ${escapeHtml(
+                  ? `<p class="latex-prereq"><em>Related:</em> ${escapeHtml(
                       ct.explanation.prerequisiteTerms.join(', ')
                     )}.</p>`
                   : '';

@@ -3,21 +3,23 @@
 [![CI](https://github.com/Tofaluu/study-notebook-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Tofaluu/study-notebook-ai/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Lectures explain one word with three more you don't know. This notebook lets you click them.**
+**Every explanation uses three more words you don't know. This notebook lets you click them.**
 
-Ask about your lecture PDFs and every technical term in the answer opens its own short page, written for beginners and linked to the ideas *it* depends on. A map shows how everything connects, what you have checked you know, and what to learn next. Chat tools answer the question you asked; this one helps you find the ones you didn't know to ask. Each quote is checked against the lecture and opens on the page it came from.
+Ask about anything you're studying. Key terms in the answer are underlined, and each one opens its own beginner-friendly page beside the one you were reading. Those pages have clickable terms too, so you can go as deep as you need, then step back to the exact spot you left. A concept map shows what you've explored.
+
+Studying from lecture PDFs? Add them, and each quote is checked against the lecture and opens on the page it came from.
 
 **[Try the live app →](https://study.thomasliu.dev)** No sign-up or API key needed; a sample notebook loads on your first visit.
 
-![Opening a term, following its prerequisites, viewing the concept map, and checking a quote on its lecture page](docs/demo.gif)
+![Opening a term, following the words on its page, viewing the concept map, and checking a quote on its lecture page](docs/demo.gif)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshot-map.png" alt="The concept map: a question on top, the concepts it rests on below, with two already opened" /></td>
+    <td width="50%"><img src="docs/screenshot-map.png" alt="The concept map: a question on top and the words from its answer below, with two already opened" /></td>
     <td width="50%"><img src="docs/screenshot-citation.png" alt="A citation opened beside the answer, with the quote highlighted on its lecture page" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>The concept map shows what to learn next</sub></td>
+    <td align="center"><sub>The concept map shows the words you have explored</sub></td>
     <td align="center"><sub>Every quote is checked, and opens on its page</sub></td>
   </tr>
 </table>
@@ -25,7 +27,7 @@ Ask about your lecture PDFs and every technical term in the answer opens its own
 ## Features
 
 - **Look a word up without losing your place.** Click an underlined word for its meaning in one sentence. Still lost? Its page opens beside the one you were reading, with your sentence marked, and you can keep going down from there. A trail shows how you got there, and Back returns you to the exact spot. Highlight any passage, math included, to ask about just that part.
-- **A concept map.** Your questions sit on top and the foundations at the bottom, with what you know, what needs another look, and what to do next.
+- **A concept map.** The words from your questions and pages: which you have opened, which you know, and which need another look. It shows what is related, not what to learn first.
 - **Check yourself.** Each concept page ends with three questions. Every answer links to the lecture page behind it, and the result goes on the map.
 - **Citations you can see.** Click one to open that page of the PDF, figures and all, with the quote marked. A quote that isn't in the lecture is labelled.
 - **A study guide at the end.** **Read Notebook** turns a session into one document with a glossary and sources, and exports it as Markdown or a typeset PDF.
@@ -77,7 +79,7 @@ flowchart LR
 
 - **The page is the unit of citation.** Text is extracted per page in the browser and sent as `[SOURCE id | name | PAGE n]` blocks within a 180k-character budget, and every citation in the reply is checked against that text: sources and pages that don't exist are dropped, a real quote filed under the wrong page is moved to the right one, and a quote found nowhere is labelled as inexact.
 - **Whole answers, not streamed ones.** Each reply is JSON holding the explanation, its key terms and its citations. An answer appears once all of it has been repaired, checked and validated, so terms are clickable and quotes are checked from the first moment you see it. The cost is a longer wait. Stopping an answer cancels the provider request too.
-- **A map you can read.** Models happily say that two ideas each depend on the other, so the prerequisite links contain loops and no strict order exists. [`concept-map.ts`](lib/study-core/src/concept-map.ts) ranks concepts by how much others lean on them, sets aside links that point backwards, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
+- **A map you can read.** Pages mention each other, so the links contain loops, and the map doesn't claim an order to learn things in. [`concept-map.ts`](lib/study-core/src/concept-map.ts) sorts words into rows by how often other pages mention them, sets aside links that point back up, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
 - **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured here](docs/evaluation.md)).
 
 More in [docs/design-decisions.md](docs/design-decisions.md): one OpenAPI spec for both sides, an adapter per AI provider, repairing model replies, errors that are never saved as answers, and how saves work across tabs and accounts.

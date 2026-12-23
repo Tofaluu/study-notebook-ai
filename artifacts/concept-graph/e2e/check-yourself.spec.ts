@@ -25,9 +25,7 @@ test('checking a demo concept marks it on the map, and a retry can turn it into 
   await expect(quiz(page)).toContainText('2 of 3 right');
 
   await quiz(page).getByRole('button', { name: 'See the map' }).click();
-  await expect(page.getByRole('button', { name: 'relative error, to review' })).toBeVisible();
-  await expect(page.getByTestId('map-card')).toContainText('Go over again');
-  await page.getByTestId('map-card').getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('button', { name: 'relative error, to review' }).click();
 
   await quiz(page).getByRole('button', { name: 'Try again' }).click();
   await answer(page, ['1%', 'The gaps between doubles grow', /^16$/]);
@@ -36,7 +34,7 @@ test('checking a demo concept marks it on the map, and a retry can turn it into 
 
   await page.reload();
   await page.getByRole('button', { name: 'Concept map' }).click();
-  await expect(page.getByText('1 of 7 opened · 1 known')).toBeVisible();
+  await expect(page.getByText('1 of 7 words explored · 1 known')).toBeVisible();
 });
 
 test('a new notebook opens ready for a question, whatever was on screen', async ({ page }) => {

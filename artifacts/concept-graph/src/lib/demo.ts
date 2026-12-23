@@ -76,13 +76,15 @@ A double keeps only 53 significant bits (the significand), so this infinite bina
 | ${'`'}0.2${'`'} | ${'`'}0.2000000000000000111022302462515654…${'`'} |
 | ${'`'}0.3${'`'} | ${'`'}0.2999999999999999888977697537484346…${'`'} |
 
-### 2. Small errors add up
+### 2. The sum is rounded again
 
-Each stored value carries a tiny rounding error. Adding the stored versions of $0.1$ and $0.2$ lands on a different double than the one closest to $0.3$:
+Each stored value carries a tiny rounding error. Then the computer adds them, and the exact sum doesn't fit in a double either. It falls halfway between two doubles and is rounded up, past the one closest to $0.3$:
 
 $$
-\mathrm{fl}(0.1) + \mathrm{fl}(0.2) = 0.30000000000000004 \neq \mathrm{fl}(0.3)
+\mathrm{fl}\big(\mathrm{fl}(0.1) + \mathrm{fl}(0.2)\big) = 0.30000000000000004 \neq \mathrm{fl}(0.3)
 $$
+
+That last rounding adds more error than the first two combined.
 
 ### 3. How big can the error be?
 
@@ -92,7 +94,7 @@ $$
 \varepsilon_{\text{mach}} = 2^{-52} \approx 2.22 \times 10^{-16}
 $$
 
-Rounding a real number to a double introduces a relative error of at most $\varepsilon_{\text{mach}}/2$, so ${'`'}0.1 + 0.2${'`'} is off by only about $4.4 \times 10^{-17}$. That is harmless on its own, but subtracting two nearly equal numbers can magnify it, a problem called catastrophic cancellation.
+Rounding a real number to a double introduces a relative error of at most $\varepsilon_{\text{mach}}/2$. Even after three roundings, ${'`'}0.1 + 0.2${'`'} is off by only about $4.4 \times 10^{-17}$. That is harmless on its own, but subtracting two nearly equal numbers can magnify it, a problem called catastrophic cancellation.
 
 ### What to do in practice
 
@@ -213,7 +215,7 @@ A fraction terminates in base 2 only if, in lowest terms, its denominator is a p
 
 ### Why it matters
 
-A double has room for only 53 significand bits, so a repeating binary fraction must be cut off. That cut is the rounding error behind ${'`'}0.1 + 0.2 != 0.3${'`'}.`,
+A double has room for only 53 significand bits, so a repeating binary fraction must be cut off. That cut causes the first rounding errors behind ${'`'}0.1 + 0.2 != 0.3${'`'}.`,
     prerequisiteTerms: ['significand', 'rounding error'],
     sourceRefs: [cite(2, 'Many decimal fractions such as 0.1 have infinite binary expansions')],
   },

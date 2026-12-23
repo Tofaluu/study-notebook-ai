@@ -18,14 +18,12 @@ interface NotebookCardProps {
   onDelete: () => void;
   onTermClick: (term: string, contextSnippet: string) => void;
   onFollowUp: (selectedText: string, question: string, answerContext: string) => void;
-  /** Shown between an answer's title and its text */
-  path?: React.ReactNode;
   /** Wraps an answer's text, for its entrance */
   wrapAnswer: (answer: React.ReactNode) => React.ReactNode;
 }
 
 /** One card of the notebook, which can be edited, pinned, hidden from the reader or deleted. */
-export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, onTermClick, onFollowUp, path, wrapAnswer }: NotebookCardProps) {
+export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, onTermClick, onFollowUp, wrapAnswer }: NotebookCardProps) {
   const [isEditing, setIsEditing] = useState(startsEditing);
   const isNote = item.type === 'note';
   const title = isNote ? item.noteTitle || 'Personal note' : item.explanation!.title;
@@ -87,7 +85,6 @@ export function NotebookCard({ item, startsEditing = false, onUpdate, onDelete, 
                     </div>
                     {actions}
                   </div>
-                  {path}
                 </>
               }
               content={item.explanation!.answerMarkdown}

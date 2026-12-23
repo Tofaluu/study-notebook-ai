@@ -4,7 +4,6 @@ import {
   edgeOfBox,
   gapsBetween,
   layoutMap,
-  suggestNext,
   type Box,
   type MapNode,
 } from '@workspace/study-core';
@@ -60,10 +59,10 @@ function fit(boxes: Box[], width: number, height: number, top: number, bottom: n
 
 /** A line down the map weaves between the concepts on its way; one going up or across is straight. */
 function lineBetween(boxes: Map<string, Box>, from: Box, to: Box): string {
-  const end = { x: to.x, y: to.y - to.height / 2 - 6 };
+  const end = { x: to.x, y: to.y - to.height / 2 };
   let at = { x: from.x, y: from.y + from.height / 2 };
   if (end.y <= at.y) {
-    const [a, b] = [edgeOfBox(from, to), edgeOfBox(to, from, 5)];
+    const [a, b] = [edgeOfBox(from, to), edgeOfBox(to, from)];
     return `M${a.x} ${a.y}L${b.x} ${b.y}`;
   }
   let line = `M${at.x} ${at.y}`;
@@ -81,7 +80,7 @@ function lineBetween(boxes: Map<string, Box>, from: Box, to: Box): string {
   return line;
 }
 
-/** Every idea in the notebook, from the questions down to the foundations they rest on. Solid ones are known. */
+/** The words from the notebook's questions and pages. Lines join a page to the words on it; solid words are known. */
 export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -99,7 +98,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   const pathKeys = useMemo(() => new Set(path.map((edge) => `${edge.from}>${edge.to}`)), [path]);
   const drawn = map.edges.filter((edge) => {
     if (pathKeys.has(`${edge.from}>${edge.to}`)) return true;
-    // Two ideas that need each other already have a line between them
+    // Two pages that mention each other already have a line between them
     return (edge.from === focusId || edge.to === focusId) && !pathKeys.has(`${edge.to}>${edge.from}`);
   });
   const fitted = () => fit([...boxes.values()], size.width, size.height, isWide ? 100 : 104, isWide ? 196 : 180);
@@ -165,10 +164,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
   const concepts = map.nodes.filter((node) => node.kind === 'concept');
   const openedCount = concepts.filter((node) => node.opened).length;
   const knownCount = concepts.filter((node) => node.check === 'known').length;
-  const suggestion = suggestNext(map);
-  const next = suggestion?.node;
   const focused = map.nodes.find((node) => node.id === focusId);
-  const shown = focused ?? next;
   const near = useMemo(() => {
     if (!focusId) return null;
     const ids = new Set([focusId]);
@@ -179,15 +175,14 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
     return ids;
   }, [focusId, map]);
   const labelOf = (id: string) => map.nodes.find((node) => node.id === id)?.label ?? '';
-  // Two concepts can name each other, so a concept goes by the direction the arrows are drawn in
-  const under = !shown ? [] : shown.kind === 'concept' ? shown.needs : map.edges.filter((edge) => edge.from === shown.id).map((edge) => edge.to);
-  const buildsOn = under.map(labelOf);
+  const isConcept = new Set(concepts.map((node) => node.id));
+  const related = [...(near ?? [])].filter((id) => id !== focusId && isConcept.has(id)).map(labelOf);
 
   if (map.nodes.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-        <h2 className="mb-2 font-serif text-2xl font-semibold text-foreground">No concepts yet</h2>
-        <p className="text-muted-foreground">Ask a question and its ideas will appear here.</p>
+        <h2 className="mb-2 font-serif text-2xl font-semibold text-foreground">No words yet</h2>
+        <p className="text-muted-foreground">Ask a question and the words in its answer will appear here.</p>
       </div>
     );
   }
@@ -201,11 +196,6 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
       >
         <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
           <svg className="pointer-events-none absolute overflow-visible" width="1" height="1" aria-hidden="true">
-            <defs>
-              <marker id="map-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M1 1 7 4 1 7" fill="none" stroke="context-stroke" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-              </marker>
-            </defs>
             {drawn.map((edge) => {
               const from = boxes.get(edge.from);
               const to = boxes.get(edge.to);
@@ -217,7 +207,6 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
                   d={lineBetween(boxes, from, to)}
                   fill="none"
                   strokeDasharray={pathKeys.has(`${edge.from}>${edge.to}`) ? undefined : '4 5'}
-                  markerEnd="url(#map-arrow)"
                   strokeWidth={isLit ? 2 : 1.25}
                   className={cn('transition-[stroke,opacity] duration-150', isLit ? 'stroke-primary' : 'stroke-foreground/35', near && !isLit && 'opacity-30')}
                 />
@@ -258,7 +247,6 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
                   node.kind === 'follow-up' && 'rounded-lg border-border bg-card text-muted-foreground hover:text-foreground',
                   node.kind === 'concept' && 'rounded-full',
                   node.kind === 'concept' && STATE_LOOK[stateOf(node)],
-                  node.id === next?.id && 'ring-4 ring-primary/20',
                   near && !near.has(node.id) && 'opacity-30',
                 )}
                 style={{ left: box.x - box.width / 2, top: box.y - box.height / 2, width: box.width, height: box.height, font: NODE_FONT[node.kind] }}
@@ -274,7 +262,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
 
       <div className="pointer-events-none absolute left-5 top-5 md:left-8 md:top-6">
         <h2 className="font-serif text-2xl font-semibold text-foreground">Concept map</h2>
-        <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">{openedCount} of {concepts.length} opened{knownCount > 0 && ` · ${knownCount} known`} · foundations at the bottom</p>
+        <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">{openedCount} of {concepts.length} words explored{knownCount > 0 && ` · ${knownCount} known`}</p>
       </div>
 
       <div className="absolute right-4 top-5 flex flex-col rounded-lg border border-border bg-card md:right-6 md:top-6">
@@ -285,28 +273,26 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
         ))}
       </div>
 
-      {shown && (
-        <div className="absolute inset-x-4 bottom-4 rounded-2xl border border-border bg-card px-5 py-4 shadow-[0_8px_30px_rgb(0,0,0,0.08)] md:inset-x-auto md:bottom-6 md:left-8 md:w-[27rem]" data-testid="map-card">
-          {!focused && <p className="mb-0.5 text-sm font-semibold text-accent-foreground">{shown.check === 'review' ? 'Go over again' : shown.opened ? 'Check yourself' : 'Learn next'}</p>}
+      <div className="absolute inset-x-4 bottom-4 rounded-2xl border border-border bg-card px-5 py-4 shadow-[0_8px_30px_rgb(0,0,0,0.08)] md:inset-x-auto md:bottom-6 md:left-8 md:w-[27rem]" data-testid="map-card">
+        {focused ? (
           <div className="flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <h3 className="truncate font-serif text-xl font-semibold text-foreground">{shown.label}</h3>
-              {shown.definition && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{shown.definition}</p>}
-              <p className="mt-2 text-xs text-muted-foreground">
-                {!focused && suggestion?.missed
-                  ? `You missed ${suggestion.missed.label}, which builds on this.`
-                  : !focused && shown.supports > 0
-                  ? `${shown.supports} other ${shown.supports === 1 ? 'concept builds' : 'concepts build'} on this.`
-                  : buildsOn.length > 0 ? `${shown.kind === 'concept' ? 'Builds on' : 'Uses'} ${buildsOn.slice(0, 4).join(', ')}${buildsOn.length > 4 ? '…' : ''}` : ''}
-              </p>
+              <h3 className="truncate font-serif text-xl font-semibold text-foreground">{focused.label}</h3>
+              {focused.definition && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{focused.definition}</p>}
+              {related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{focused.kind === 'concept' ? 'Related to' : 'Uses'} {related.slice(0, 4).join(', ')}{related.length > 4 && '…'}</p>}
             </div>
-            {/* Pressing it must not blur the concept first, which would swap the card */}
-            <Button size="sm" className="shrink-0 gap-1.5" onPointerDown={(event) => event.preventDefault()} onClick={() => open(shown)}>
+            {/* Pressing it must not blur the word first, which would put the card away */}
+            <Button size="sm" className="shrink-0 gap-1.5" onPointerDown={(event) => event.preventDefault()} onClick={() => open(focused)}>
               Open <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </Button>
           </div>
-        </div>
-      )}
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <span className="[@media(hover:none)]:hidden">Point at a word to see what it means. Click to open its page.</span>
+            <span className="hidden [@media(hover:none)]:inline">Tap a word to see what it means. Tap again to open its page.</span>
+          </p>
+        )}
+      </div>
     </section>
   );
 }
