@@ -265,7 +265,7 @@ export function ConceptMapView({ chat, onOpenPage, onOpenConcept }: ConceptMapVi
         <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">{openedCount} of {concepts.length} words explored{knownCount > 0 && ` · ${knownCount} known`}</p>
       </div>
 
-      <div className="absolute right-4 top-5 flex flex-col rounded-lg border border-border bg-card md:right-6 md:top-6">
+      <div className="absolute right-4 top-5 flex rounded-lg border border-border bg-card md:right-6 md:top-6 md:flex-col">
         {([['Zoom in', Plus, () => zoomAt(1.25, size.width / 2, size.height / 2)], ['Zoom out', Minus, () => zoomAt(0.8, size.width / 2, size.height / 2)], ['Fit map', Maximize2, () => setCamera(fitted())]] as const).map(([label, Icon, action]) => (
           <button key={label} type="button" aria-label={label} title={label} onClick={action} className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground">
             <Icon className="h-4 w-4" strokeWidth={1.75} />
