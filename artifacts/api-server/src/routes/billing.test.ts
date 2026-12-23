@@ -483,6 +483,84 @@ describe("Billing & Subscription Quota Pipeline", () => {
     });
   });
 
+  describe("after paying", () => {
+    const secret = "whsec_after_paying";
+    const auth = { Authorization: "Bearer test-user:buyer", "Content-Type": "application/json" };
+    const periodEnd = 1_900_000_000;
+    const subscription = { id: "sub_1", status: "active", items: { data: [{ current_period_end: periodEnd }] } };
+    let stripeSubscription: Record<string, unknown>;
+    let eventCount = 0;
+
+    beforeEach(() => {
+      process.env.STRIPE_SECRET_KEY = "sk_test_x";
+      process.env.STRIPE_WEBHOOK_SECRET = secret;
+      stripeSubscription = subscription;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/checkout/sessions/")) {
+          return Response.json({
+            id: "cs_1", client_reference_id: "buyer", payment_status: "paid", customer: "cus_1", subscription: stripeSubscription,
+          });
+        }
+        if (url.endsWith("/charges/ch_1")) return Response.json({ id: "ch_1", customer: "cus_1" });
+        return new Response("{}", { status: 404 });
+      });
+    });
+
+    const verify = async () => {
+      const res = await realFetch(`${baseUrl}/api/billing/verify-session`, {
+        method: "POST", headers: auth, body: JSON.stringify({ sessionId: "cs_1" }),
+      });
+      return (await res.json()) as { verified: boolean };
+    };
+    const send = async (type: string, object: Record<string, unknown>, previous_attributes?: Record<string, unknown>) => {
+      const body = JSON.stringify({ id: `evt_after_${++eventCount}`, type, data: { object, previous_attributes } });
+      return realFetch(`${baseUrl}/api/billing/webhook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "stripe-signature": signStripeWebhook(body, secret) },
+        body,
+      });
+    };
+    const status = async () => (await realFetch(`${baseUrl}/api/billing/status`, { headers: auth })).json();
+
+    it("counts a checkout once, however often it is sent", async () => {
+      expect((await verify()).verified).toBe(true);
+      expect(await status()).toMatchObject({ plan: "pro", currentPeriodEnd: new Date(periodEnd * 1000).toISOString() });
+
+      await updateSubscription("buyer", { budgetUsedMicros: 4_000_000 });
+      expect((await verify()).verified).toBe(true);
+      expect(await status()).toMatchObject({ plan: "pro", budgetUsedMicros: 4_000_000 });
+    });
+
+    it("gives nothing for a checkout whose subscription has been cancelled", async () => {
+      await verify();
+      await send("customer.subscription.deleted", { id: "sub_1", customer: "cus_1" });
+      stripeSubscription = { ...subscription, status: "canceled" };
+      expect((await verify()).verified).toBe(false);
+      expect(await status()).toMatchObject({ plan: "free" });
+    });
+
+    it.each(["charge.dispute.created", "radar.early_fraud_warning.created"])("ends Pro on %s, and later edits don't bring it back", async (type) => {
+      await verify();
+      expect((await send(type, { id: "x_1", charge: "ch_1" })).status).toBe(200);
+      expect(await status()).toMatchObject({ plan: "free" });
+
+      await send("customer.subscription.updated", { ...subscription, customer: "cus_1" }, { cancel_at_period_end: false });
+      expect((await verify()).verified).toBe(false);
+      expect(await status()).toMatchObject({ plan: "free" });
+    });
+
+    it("brings Pro back when a late payment goes through, and moves the renewal date", async () => {
+      await verify();
+      await send("customer.subscription.updated", { ...subscription, status: "past_due", customer: "cus_1" }, { status: "active" });
+      expect(await status()).toMatchObject({ plan: "free" });
+
+      const later = { data: [{ current_period_end: periodEnd + 86400 }] };
+      await send("customer.subscription.updated", { ...subscription, items: later, customer: "cus_1" }, { status: "past_due" });
+      expect(await status()).toMatchObject({ plan: "pro", currentPeriodEnd: new Date((periodEnd + 86400) * 1000).toISOString() });
+    });
+  });
+
   it("strips +aliases and Gmail dots to prevent farming extra free allowances", async () => {
     expect(normalizeCanonicalEmail("St.Udent+1@gmail.com")).toBe("student@gmail.com");
     expect(normalizeCanonicalEmail("user+promo@outlook.com")).toBe("user@outlook.com");

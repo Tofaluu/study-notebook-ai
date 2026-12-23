@@ -5,9 +5,11 @@ import {
   PRO_QUERY_LIMIT,
   getBillingStatus,
   getSubscription,
+  isActiveSubscription,
   isStripeConfigured,
   processStripeWebhookEvent,
   resolveAuthenticatedUser,
+  subscriptionPeriodEnd,
   updateSubscription,
   verifyStripeWebhookSignature,
   type StripeWebhookEvent,
@@ -155,7 +157,7 @@ router.post("/billing/verify-session", async (req, res) => {
   }
 
   const stripeRes = await fetch(
-    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}?expand[]=subscription`,
     {
       headers: {
         Authorization: `Bearer ${secretKey}`,
@@ -175,7 +177,7 @@ router.post("/billing/verify-session", async (req, res) => {
     payment_status?: string;
     status?: string;
     customer?: string | null;
-    subscription?: string | null;
+    subscription?: ({ id: string } & Record<string, any>) | null;
   };
 
   const ownerId = session.client_reference_id || session.metadata?.userId;
@@ -184,7 +186,16 @@ router.post("/billing/verify-session", async (req, res) => {
     return;
   }
 
-  if (session.payment_status === "paid" || session.payment_status === "no_payment_required") {
+  const isPaid = session.payment_status === "paid" || session.payment_status === "no_payment_required";
+  const stripeSubscription = session.subscription;
+  if (isPaid && stripeSubscription && isActiveSubscription(stripeSubscription)) {
+    // The same checkout can be sent here again, so it only counts the first time
+    const current = await getSubscription(user.id, user.email);
+    if (current.stripeSubscriptionId === stripeSubscription.id) {
+      res.json({ verified: current.plan === "pro", subscription: current });
+      return;
+    }
+
     const updated = await updateSubscription(user.id, {
       email: user.email,
       plan: "pro",
@@ -193,8 +204,8 @@ router.post("/billing/verify-session", async (req, res) => {
       budgetUsedMicros: 0,
       budgetLimitMicros: PRO_BUDGET_LIMIT_MICROS,
       stripeCustomerId: typeof session.customer === "string" ? session.customer : null,
-      stripeSubscriptionId: typeof session.subscription === "string" ? session.subscription : null,
-      currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      stripeSubscriptionId: stripeSubscription.id,
+      currentPeriodEnd: subscriptionPeriodEnd(stripeSubscription),
     });
     res.json({ verified: true, subscription: updated });
     return;
