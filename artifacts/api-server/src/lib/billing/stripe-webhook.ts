@@ -51,7 +51,31 @@ export interface StripeWebhookEvent {
   type: string;
   data: {
     object: Record<string, any>;
+    previous_attributes?: Record<string, unknown>;
   };
+}
+
+export function isActiveSubscription(subscription: Record<string, any>): boolean {
+  return subscription.status === "active" || subscription.status === "trialing";
+}
+
+/** Newer Stripe API versions keep the period on the subscription's items instead of on the subscription. */
+export function subscriptionPeriodEnd(subscription: Record<string, any>): string | null {
+  const seconds = subscription.items?.data?.[0]?.current_period_end ?? subscription.current_period_end;
+  return typeof seconds === "number" ? new Date(seconds * 1000).toISOString() : null;
+}
+
+/** Disputes and fraud warnings name the charge but not the customer. */
+async function customerOfCharge(chargeId: string): Promise<string> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) return "";
+  const res = await fetch(`https://api.stripe.com/v1/charges/${encodeURIComponent(chargeId)}`, {
+    headers: { Authorization: `Bearer ${secretKey}` },
+  });
+  // An error here makes Stripe send the event again later
+  if (!res.ok) throw new Error(`Could not look up the charge (${res.status})`);
+  const charge = (await res.json()) as { customer?: string | null };
+  return charge.customer ?? "";
 }
 
 async function hasProcessedWebhookEvent(eventId: string): Promise<boolean> {
@@ -154,16 +178,16 @@ export async function processStripeWebhookEvent(
         (userIdFromMeta ? await getSubscription(userIdFromMeta) : null);
 
       if (target) {
-        const status = typeof obj.status === "string" ? obj.status : "";
-        const isActive = status === "active" || status === "trialing";
-        const currentPeriodEnd =
-          typeof obj.current_period_end === "number"
-            ? new Date(obj.current_period_end * 1000).toISOString()
-            : target.currentPeriodEnd;
+        const currentPeriodEnd = subscriptionPeriodEnd(obj) ?? target.currentPeriodEnd;
+        // A refund or dispute ends Pro while Stripe still calls the subscription active, so only a new or changed
+        // status turns Pro on. Any other edit keeps the plan as it is.
+        const isNewStatus =
+          event.type === "customer.subscription.created" || event.data.previous_attributes?.status !== undefined;
+        const isPro = isActiveSubscription(obj) && (isNewStatus || target.plan === "pro");
 
         await updateSubscription(target.userId, {
-          plan: isActive ? "pro" : "free",
-          queriesLimit: isActive ? PRO_QUERY_LIMIT : FREE_QUERY_LIMIT,
+          plan: isPro ? "pro" : "free",
+          queriesLimit: isPro ? PRO_QUERY_LIMIT : FREE_QUERY_LIMIT,
           stripeCustomerId: customerId || target.stripeCustomerId,
           stripeSubscriptionId: subscriptionId ?? target.stripeSubscriptionId,
           currentPeriodEnd,
@@ -213,7 +237,12 @@ export async function processStripeWebhookEvent(
     case "charge.dispute.created":
     case "charge.refunded":
     case "radar.early_fraud_warning.created": {
-      const customerId = typeof obj.customer === "string" ? obj.customer : "";
+      const customerId =
+        typeof obj.customer === "string"
+          ? obj.customer
+          : typeof obj.charge === "string"
+            ? await customerOfCharge(obj.charge)
+            : "";
       const subscriptionId = typeof obj.subscription === "string" ? obj.subscription : null;
       if (customerId) {
         const target = await findSubscriptionByStripeCustomer(customerId, subscriptionId);

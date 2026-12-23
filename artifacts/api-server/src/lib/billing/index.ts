@@ -5,7 +5,13 @@ import { memorySubscriptions } from "./subscriptions";
 export * from "./access";
 export { resolveAuthenticatedUser, type AuthenticatedUser } from "./auth";
 export * from "./plans";
-export { processStripeWebhookEvent, verifyStripeWebhookSignature, type StripeWebhookEvent } from "./stripe-webhook";
+export {
+  isActiveSubscription,
+  processStripeWebhookEvent,
+  subscriptionPeriodEnd,
+  verifyStripeWebhookSignature,
+  type StripeWebhookEvent,
+} from "./stripe-webhook";
 export {
   computeUsagePercent,
   findSubscriptionByStripeCustomer,
