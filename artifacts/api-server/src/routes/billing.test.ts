@@ -550,6 +550,28 @@ describe("Billing & Subscription Quota Pipeline", () => {
       expect(await status()).toMatchObject({ plan: "free" });
     });
 
+    it("brings Pro back when a refunded customer pays for another month", async () => {
+      await verify();
+      await updateSubscription("buyer", { budgetUsedMicros: 4_000_000 });
+      await send("charge.refunded", { id: "ch_1", customer: "cus_1" });
+      await send("customer.subscription.updated", { ...subscription, customer: "cus_1" }, { current_period_end: periodEnd - 86400 });
+      expect(await status()).toMatchObject({ plan: "free" });
+
+      const renewal = { customer: "cus_1", subscription: "sub_1", billing_reason: "subscription_cycle" };
+      await send("invoice.paid", { ...renewal, amount_paid: 0 });
+      expect(await status()).toMatchObject({ plan: "free" });
+
+      await send("invoice.paid", { ...renewal, amount_paid: 800 });
+      expect(await status()).toMatchObject({ plan: "pro", queriesLimit: PRO_QUERY_LIMIT, budgetUsedMicros: 0 });
+    });
+
+    it("doesn't bring Pro back for a renewal that arrives after the subscription ended", async () => {
+      await verify();
+      await send("customer.subscription.deleted", { id: "sub_1", customer: "cus_1" });
+      await send("invoice.paid", { customer: "cus_1", subscription: "sub_1", billing_reason: "subscription_cycle", amount_paid: 800 });
+      expect(await status()).toMatchObject({ plan: "free" });
+    });
+
     it("brings Pro back when a late payment goes through, and moves the renewal date", async () => {
       await verify();
       await send("customer.subscription.updated", { ...subscription, status: "past_due", customer: "cus_1" }, { status: "active" });

@@ -11,7 +11,7 @@ import {
   type LectureSource,
 } from "@workspace/api-zod";
 import { readQuiz } from "@workspace/study-core";
-import { DEFAULT_MODEL, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
+import { DEFAULT_MODEL, currentModel, estimateUsage, generateStructured, resolveProvider } from "../llm/providers";
 import { describeFailure, getErrorMessage, imagesFromSources, normalizeExplanation, readVoiceAction } from "../llm/normalize";
 import { buildConceptPrompt, buildConceptQuizPrompt, buildFollowUpPrompt, buildStudyPrompt, buildVoiceActionPrompt } from "../llm/prompts";
 import { conceptQuizSchema, selectedPassageSchema, studyExplanationSchema, technicalConceptSchema, voiceActionSchema } from "../llm/schemas";
@@ -30,6 +30,11 @@ import {
 import { recordAnalyticsEvent } from "../lib/analytics";
 
 const router: IRouter = Router();
+
+router.use("/study", (req, _res, next) => {
+  if (typeof req.body?.model === "string") req.body.model = currentModel(req.body.model);
+  next();
+});
 
 function logStudyAccess(
   access: ExecutionAccessResult,

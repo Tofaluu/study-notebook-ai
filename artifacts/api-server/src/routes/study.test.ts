@@ -322,3 +322,17 @@ describe("POST /api/study/voice/action", () => {
     expect(await response.json()).toEqual({ action: "dictate", text: "what is a stack" });
   });
 });
+
+describe("models the previous version of the site asks for", () => {
+  it.each([
+    ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+    ["gemini-3.1-pro-preview", "gemini-helium"],
+  ])("answers %s with %s", async (retired, current) => {
+    const answer = JSON.stringify({ title: "Stacks", answerMarkdown: "A stack is a list.", terms: [], sourceRefs: [] });
+    const provider = mockProvider({ candidates: [{ content: { parts: [{ text: answer }] } }] });
+    const response = await post("/study/explain", { prompt: "What is a stack?", sources: [], model: retired }, { "x-gemini-api-key": "test-key" });
+    expect(response.status).toBe(200);
+    expect(String(provider.mock.calls[0][0])).toContain(`/${current}:`);
+  });
+});

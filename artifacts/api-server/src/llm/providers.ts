@@ -5,6 +5,19 @@ import { throwIfRefused } from "./provider-error";
 import type { ProviderAdapter, StructuredRequest, TokenUsage } from "./types";
 
 export const DEFAULT_MODEL = "gemini-helium";
+
+/**
+ * Open tabs keep asking for these after an update. The two Flash models were free, so they go to the free one.
+ * Can be removed once nobody has the older site open.
+ */
+const RETIRED_MODELS: Record<string, string> = {
+  "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
+  "gemini-3.8-flash": "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview": "gemini-helium",
+};
+
+export const currentModel = (model: string): string => RETIRED_MODELS[model] ?? model;
+
 const REQUEST_TIMEOUT_MS = 90_000;
 
 export function resolveProvider(model: string = DEFAULT_MODEL): ProviderAdapter {
