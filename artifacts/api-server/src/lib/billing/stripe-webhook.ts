@@ -221,8 +221,13 @@ export async function processStripeWebhookEvent(
       const subscriptionId = typeof obj.subscription === "string" ? obj.subscription : null;
       if (customerId) {
         const target = await findSubscriptionByStripeCustomer(customerId, subscriptionId);
-        if (target && target.plan === "pro") {
+        // Someone refunded without being cancelled is on Free but still billed, so paying for another month restores Pro.
+        // Once the subscription has ended its id is gone, and a late event changes nothing.
+        const paidRenewal =
+          obj.billing_reason === "subscription_cycle" && Number(obj.amount_paid) > 0 && Boolean(target?.stripeSubscriptionId);
+        if (target && (target.plan === "pro" || paidRenewal)) {
           await updateSubscription(target.userId, {
+            plan: "pro",
             queriesUsed: 0,
             queriesLimit: PRO_QUERY_LIMIT,
             budgetUsedMicros: 0,
