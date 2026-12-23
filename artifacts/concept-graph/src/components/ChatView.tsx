@@ -151,10 +151,8 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   // A spoken question leaves the textarea alone, so a draft being typed isn't wiped
   const submitQuestion = useCallback((questionText: string, spoken = false) => {
     if (answer.isPending) return;
-    const isDefaultPrompt = !questionText.trim() && chat.sources.length > 0;
-    if (!questionText.trim() && chat.sources.length === 0) return;
-
-    const actualPrompt = isDefaultPrompt ? "Explain the key concepts of the uploaded lectures." : questionText.trim();
+    const actualPrompt = questionText.trim();
+    if (!actualPrompt) return;
     
     const userMessage: HistoryItem = {
       id: crypto.randomUUID(),
@@ -204,7 +202,16 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
       <div className="p-4 @2xl:p-8 flex-1">
         <div className="max-w-[46rem] mx-auto space-y-10 pb-32">
           {chat.history.length === 0 ? (
-            <Welcome chat={chat} onOpenDemo={onOpenDemo} />
+            <Welcome
+              chat={chat}
+              onPickExample={(question) => {
+                setPrompt(question);
+                scrollContainerRef.current?.querySelector('textarea')?.focus();
+              }}
+              onAsk={submitQuestion}
+              onAddSources={onAddSources}
+              onOpenDemo={onOpenDemo}
+            />
           ) : (
             <>
             {isDemo && <DemoBanner />}

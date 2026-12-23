@@ -1,6 +1,8 @@
 import type { LectureSource } from '@workspace/api-client-react';
 import { keepPdf } from './pdf-files';
 
+export const ACCEPTED_FILES = 'application/pdf,.pdf,image/png,image/jpeg,image/webp';
+
 const isPdf = (file: File) => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 const isImage = (file: File) => file.type.startsWith('image/');
 
