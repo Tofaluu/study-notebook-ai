@@ -12,8 +12,8 @@ import { NotebookCard } from './NotebookCard';
 import { PenWriter } from './PenWriter';
 import { Reveal } from './Reveal';
 import { Button } from '@/components/ui/button';
-import { useStudyAnswer } from '@/hooks/use-study-stream';
-import { FailureActions, failureMessage, StreamingAnswer } from './StreamingAnswer';
+import { useStudyAnswer } from '@/hooks/use-study-answer';
+import { FailureActions, failureMessage } from './FailureActions';
 
 interface ChatViewProps {
   chat: Chat;
@@ -41,8 +41,6 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   const answer = useStudyAnswer();
   // Set while the question being answered is the one that named the notebook, so stopping it can undo that
   const namedByPendingRef = useRef(false);
-  // Answers that were watched as they streamed in have nothing left to reveal
-  const streamedRef = useRef(new Set<string>());
   const pendingUserMsgIdRef = useRef<string | null>(null);
   const pendingPromptTextRef = useRef<string>('');
   const isDemo = chat.sources.some(source => source.id === DEMO_SOURCE_ID);
@@ -126,9 +124,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
         pendingUserMsgIdRef.current = null;
         pendingPromptTextRef.current = '';
         namedByPendingRef.current = false;
-        const id = crypto.randomUUID();
-        streamedRef.current.add(id);
-        onAddHistory([{ id, type: 'ai', content: data.title, explanation: data, timestamp: Date.now() }]);
+        onAddHistory([{ id: crypto.randomUUID(), type: 'ai', content: data.title, explanation: data, timestamp: Date.now() }]);
       },
       failure: ({ code }) => {
         // Settings has opened on the plan; the question goes back to the composer for afterwards
@@ -246,7 +242,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
                        demo, which opens at the top, write themselves in; a saved notebook opens at its latest
                        answer, so its text fades in instead. */
                     wrapAnswer={(answer) => (
-                      <Reveal once={item.id} play={!streamedRef.current.has(item.id)} effect={enters(item) || isDemo ? undefined : 'animate-in fade-in duration-500 ease-out'}>
+                      <Reveal once={item.id} effect={enters(item) || isDemo ? undefined : 'animate-in fade-in duration-500 ease-out'}>
                         {answer}
                       </Reveal>
                     )}
@@ -257,9 +253,7 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
             </>
           )}
 
-          {answer.isPending && answer.partial?.answerMarkdown && <StreamingAnswer partial={answer.partial} />}
-
-          {answer.isPending && !answer.partial?.answerMarkdown && (
+          {answer.isPending && (
             <div className="flex w-full justify-start" role="status">
               <div className="flex items-center gap-3 rounded-2xl rounded-bl-sm bg-muted px-5 py-4 text-muted-foreground animate-in fade-in duration-300 ease-out">
                 <PenWriter variant="line" className="shrink-0" />

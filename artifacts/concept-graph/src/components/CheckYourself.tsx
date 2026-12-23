@@ -4,12 +4,12 @@ import { checkResult } from '@workspace/study-core';
 import { ArrowRight, Check, X } from 'lucide-react';
 import type { ConceptTab } from '@/lib/db';
 import { getDemoQuiz } from '@/lib/demo-quizzes';
-import { useConceptQuiz } from '@/hooks/use-study-stream';
+import { useConceptQuiz } from '@/hooks/use-study-answer';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { SourceLink } from './SourcesCited';
-import { FailureActions, failureMessage } from './StreamingAnswer';
+import { FailureActions, failureMessage } from './FailureActions';
 
 interface CheckYourselfProps {
   tab: ConceptTab;

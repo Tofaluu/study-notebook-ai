@@ -54,7 +54,7 @@ flowchart LR
     subgraph Browser["Browser (React + Vite)"]
         PDF["pdf.js<br/>page-by-page extraction"]
         UI["Notebook UI<br/>tabs · terms · follow-ups"]
-        Hooks["Stream client<br/>(types from OpenAPI)"]
+        Hooks["API client<br/>(types from OpenAPI)"]
         IDB[("IndexedDB<br/>guest notebooks")]
     end
 
@@ -76,7 +76,7 @@ flowchart LR
 ### Design decisions
 
 - **The page is the unit of citation.** Text is extracted per page in the browser and sent as `[SOURCE id | name | PAGE n]` blocks within a 180k-character budget, and every citation in the reply is checked against that text: sources and pages that don't exist are dropped, a real quote filed under the wrong page is moved to the right one, and a quote found nowhere is labelled as inexact.
-- **Streaming structured output.** Each provider streams JSON in its own event format. The adapters reduce all three to one growing string, the server reads the unfinished `answerMarkdown` field out of it and forwards the text as NDJSON, and the finished object is still repaired, checked and validated before it is saved. Stopping an answer cancels the provider request too.
+- **Whole answers, not streamed ones.** Each reply is JSON holding the explanation, its key terms and its citations. An answer appears once all of it has been repaired, checked and validated, so terms are clickable and quotes are checked from the first moment you see it. The cost is a longer wait. Stopping an answer cancels the provider request too.
 - **A map you can read.** Models happily say that two ideas each depend on the other, so the prerequisite links contain loops and no strict order exists. [`concept-map.ts`](lib/study-core/src/concept-map.ts) ranks concepts by how much others lean on them, sets aside links that point backwards, and hides links a longer path already implies. The layout has no randomness, so the map stays put as you open pages.
 - **Long courses still fit.** When lectures are too long to send whole, [`relevance.ts`](lib/study-core/src/relevance.ts) ranks every page against the question (BM25) and sends the best ones in lecture order, so a fact on the last page of the last PDF is as reachable as one on the first. It is plain word matching: no embeddings or vector database to run, at the cost of missing pages that use entirely different words ([measured here](docs/evaluation.md)).
 
@@ -104,7 +104,7 @@ lib/
   api-spec/          openapi.yaml + Orval config (source of truth)
   api-zod/           generated Zod schemas used by the server
   api-client-react/  generated client types, plus the fetch layer (keys, auth, cold starts)
-  study-core/        citation checking, stream parsing and the concept map, page ranking and quizzes; plain, tested functions
+  study-core/        citation checking, reply repair and the concept map, page ranking and quizzes; plain, tested functions
 ```
 
 ## Running locally
@@ -131,7 +131,7 @@ That is enough to use the app as a guest. For accounts and synced notebooks, run
 
 ```bash
 pnpm run typecheck     # all packages
-pnpm run test          # Vitest: citations, streaming, concept map, page ranking, quizzes, cloud saves, provider adapters, API routes, billing, exports
+pnpm run test          # Vitest: citations, concept map, page ranking, quizzes, cloud saves, provider adapters, API routes, billing, exports
 pnpm run test:e2e      # Playwright: demo, asking, retry and stop, PDF upload, follow-ups, map, quizzes, phone layout
 ```
 
