@@ -24,7 +24,7 @@ Ask about your lecture PDFs and every technical term in the answer opens its own
 
 ## Features
 
-- **Clickable concepts.** Click an underlined term for its own page, then keep going down through its prerequisites. Highlight any passage, math included, to ask about just that part.
+- **Look a word up without losing your place.** Click an underlined word for its meaning in one sentence. Still lost? Its page opens beside the one you were reading, with your sentence marked, and you can keep going down from there. A trail shows how you got there, and Back returns you to the exact spot. Highlight any passage, math included, to ask about just that part.
 - **A concept map.** Your questions sit on top and the foundations at the bottom, with what you know, what needs another look, and what to do next.
 - **Check yourself.** Each concept page ends with three questions. Every answer links to the lecture page behind it, and the result goes on the map.
 - **Citations you can see.** Click one to open that page of the PDF, figures and all, with the quote marked. A quote that isn't in the lecture is labelled.

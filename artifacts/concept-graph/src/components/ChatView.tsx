@@ -198,9 +198,10 @@ export const ChatView = React.memo(function ChatView({ chat, model, onModelChang
   return (
     <div
       ref={scrollContainerRef}
+      data-page-scroll
       className="flex-1 min-w-0 min-h-0 overflow-y-auto scroll-smooth flex flex-col relative"
     >
-      <div className="p-4 md:p-8 flex-1">
+      <div className="p-4 @2xl:p-8 flex-1">
         <div className="max-w-[46rem] mx-auto space-y-10 pb-32">
           {chat.history.length === 0 ? (
             <Welcome chat={chat} onOpenDemo={onOpenDemo} />

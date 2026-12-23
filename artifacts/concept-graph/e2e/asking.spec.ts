@@ -95,6 +95,10 @@ test('highlighting a passage asks a follow-up about exactly that passage', async
 
   await expect(page.getByRole('heading', { name: 'Why three messages' })).toBeVisible();
   expect(sent.selectedText).toBe('This is the three-way handshake.');
+
+  // The passage stays in view, marked, beside its answer
+  await expect(passage.first()).toBeInViewport();
+  expect(await page.evaluate(() => [...CSS.highlights.get('reading-place')!].map(String))).toEqual(['This is the three-way handshake.']);
 });
 
 /** A one-page PDF containing one line of text. */

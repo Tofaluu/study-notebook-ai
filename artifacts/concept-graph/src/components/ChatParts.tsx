@@ -22,7 +22,7 @@ export function Welcome({ chat, onOpenDemo }: { chat: Chat; onOpenDemo: () => vo
           <div className="rounded-xl border border-border/60 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card">
             <h3 className="text-sm font-semibold text-foreground mb-1">Click underlined terms</h3>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Opens a dedicated page explaining the concept simply, with prerequisites it builds upon.
+              See what a word means, or go deeper beside what you’re reading. Your place is kept.
             </p>
           </div>
           <div className="rounded-xl border border-border/60 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card">
@@ -48,10 +48,10 @@ export function DemoBanner() {
   return (
     <div className="rounded-xl bg-accent/60 px-5 py-4 text-sm leading-relaxed text-foreground" data-testid="demo-banner">
       <p>
-        <span className="font-semibold">This is a demo notebook with pre-written answers.</span>{' '}
-        Click an underlined term to open its concept page, or highlight any text to ask a follow-up.{' '}
+        <span className="font-semibold">Click any underlined word you don’t know.</span>{' '}
+        Go as deep as you need, and your place here is kept. This demo’s answers are already written.{' '}
         {user ? (
-          'Ask your own question below or start a new notebook in the sidebar.'
+          'Ask your own question below, or start a new notebook in the sidebar.'
         ) : (
           <>
             <button

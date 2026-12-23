@@ -6,7 +6,7 @@ import { ChatView } from '@/components/ChatView';
 import { ConceptView } from '@/components/ConceptView';
 import { FollowUpView } from '@/components/FollowUpView';
 import { Loader2 } from 'lucide-react';
-import { DEMO_OPENING_PAGE, DEMO_SOURCE_ID, getDemoConcept, takeDemoWait } from '@/lib/demo';
+import { DEMO_SOURCE_ID, getDemoConcept, takeDemoWait } from '@/lib/demo';
 import { trackEvent } from '@/lib/analytics';
 import type { StudyModel } from '@workspace/api-client-react';
 import { DEFAULT_STUDY_MODEL, isStudyModel } from '@/lib/models';
@@ -19,6 +19,13 @@ import { resolveVoiceAction } from '@/lib/voice-actions';
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { SourcePageProvider } from '@/components/SourcePagePanel';
+import { LeaveProvider, PlaceProvider } from '@/components/ReadingPlace';
+import { TrailBar } from '@/components/TrailBar';
+import { WordMeaningProvider } from '@/components/WordMeaning';
+import { useTrail } from '@/hooks/use-trail';
+import { mapPagesOf } from '@/lib/map-pages';
+import { cn } from '@/lib/utils';
+import { buildConceptMap, conceptKey } from '@workspace/study-core';
 
 // Neither is needed to read an answer, so they load when first opened
 const ConceptMapView = React.lazy(() => import('@/components/ConceptMapView').then((m) => ({ default: m.ConceptMapView })));
@@ -58,6 +65,13 @@ export default function Home() {
     state, activeChat, createChat, openDemo, switchChat, deleteChat, deleteChats, deleteAllChats, renameChat, updateChatMeta,
     addTab, closeTab, switchTab, updateTab, reorderTabs, setSources, addHistory, removeHistoryItem, removeHistoryItems, updateHistoryItem
   } = useWorkspace();
+  const { steps, marks, leavePlace, follow, goBackTo } = useTrail(activeChat);
+  const definitions = React.useMemo(
+    () => new Map((activeChat ? buildConceptMap(mapPagesOf(activeChat)).nodes : []).map((node) => [node.id, node.definition])),
+    [activeChat?.history, activeChat?.tabs, activeChat?.closedConcepts, activeChat?.sources],
+  );
+  // Pages keep an old copy of their callbacks, so what they open is looked up here
+  const openRef = React.useRef({ term: (..._: Parameters<typeof handleTermClick>): string | undefined => undefined, followUp: (..._: Parameters<typeof handleFollowUp>): string | undefined => undefined });
 
   if (!state || !fontsReady) {
     return <div className="h-[100dvh] w-full flex items-center justify-center bg-background"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
@@ -171,7 +185,30 @@ export default function Home() {
     return newTabId;
   };
 
+  openRef.current = { term: handleTermClick, followUp: handleFollowUp };
+  /** What the pages use to open one another, so the new page goes beside the one it came from */
+  const openFrom = (chatId: string, tabId: string, parentId?: string) => ({
+    onTermClick: (term: string, contextSnippet: string) => {
+      const opened = openRef.current.term(chatId, term, contextSnippet, parentId);
+      if (opened) follow(tabId, opened);
+    },
+    onFollowUp: (selectedText: string, question: string, answerContext: string) => {
+      const opened = openRef.current.followUp(chatId, selectedText, question, answerContext, parentId);
+      if (opened) follow(tabId, opened);
+    },
+  });
+
   const activeTab = activeChat?.tabs.find(t => t.id === activeChat.activeTabId);
+  const goBack = (index: number) => {
+    if (!activeChat) return;
+    goBackTo(index);
+    switchTab(activeChat.id, steps[index].tabId);
+  };
+  const stepLabel = (step: (typeof steps)[number]) => {
+    const tab = activeChat?.tabs.find((t) => t.id === step.tabId);
+    if (tab?.type !== 'chat') return tab?.customName || tab?.title || '';
+    return activeChat?.history.find((item) => item.explanation && item.explanation.answerMarkdown === step.place?.content)?.explanation?.title ?? 'Chat';
+  };
   const activeTabKey = activeChat && activeTab ? `${activeChat.id}:${activeTab.id}` : null;
 
   // What a spoken request does depends on the tab it was said in: a question in the chat is asked there, and on a
@@ -239,13 +276,26 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
   const renderTabContent = (chat: NonNullable<typeof activeChat>, tab: NonNullable<typeof activeTab>) => {
     const tabKey = `${chat.id}:${tab.id}`;
     const isVisible = view === 'pages' && tabKey === activeTabKey;
-    const visibilityClass = isVisible
-      ? 'absolute inset-0 flex min-h-0 flex-col'
-      : 'hidden';
+    // The page this one was opened from stays beside it where there is room
+    const isBeside = view === 'pages' && chat.id === activeChat?.id && steps.at(-2)?.tabId === tab.id;
+    const isDeeper = isVisible && steps.length > 1;
+    const page = {
+      id: `page-${tab.id}`,
+      tabIndex: -1,
+      className: cn(
+        '@container min-h-0 flex-col outline-none',
+        isVisible && 'absolute inset-0 flex',
+        isDeeper && 'border-border @4xl:left-1/2 @4xl:border-l animate-in fade-in slide-in-from-right-4 duration-200 ease-out',
+        isBeside && 'absolute inset-y-0 left-0 hidden w-1/2 @4xl:flex',
+        !isVisible && !isBeside && 'hidden',
+      ),
+    };
+    const place = isVisible || isBeside ? marks.get(tab.id) : undefined;
 
     if (tab.type === 'chat') {
       return (
-        <div key={tabKey} className={visibilityClass}>
+        <div key={tabKey} {...page}>
+          <PlaceProvider value={place}>
           <ChatView
             chat={chat}
             model={selectedModel}
@@ -256,10 +306,7 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
             onRemoveHistoryItems={(itemIds) => removeHistoryItems(chat.id, itemIds)}
             onUpdateHistoryItem={(itemId, updater) => updateHistoryItem(chat.id, itemId, updater)}
             onRename={(title) => renameChat(chat.id, title)}
-            onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet)}
-            onFollowUp={(selectedText, question, answerContext) =>
-              handleFollowUp(chat.id, selectedText, question, answerContext)
-            }
+            {...openFrom(chat.id, tab.id)}
             onAddSources={(sources) => {
               if (sources.length > 0) trackEvent('source_upload', { count: sources.length });
               setSources(chat.id, [...chat.sources, ...sources]);
@@ -267,47 +314,48 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
             onOpenDemo={handleOpenDemo}
             onShowMap={() => setView('map')}
           />
+          </PlaceProvider>
         </div>
       );
     }
 
     if (tab.type === 'concept') {
       return (
-        <div key={tabKey} className={visibilityClass}>
+        <div key={tabKey} {...page}>
+          <PlaceProvider value={place}>
           <ConceptView
             tab={tab}
             sources={chat.sources}
             model={modelFor(tab)}
             onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
             onShowMap={() => setView('map')}
-            onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
-            onFollowUp={(selectedText, question, answerContext) =>
-              handleFollowUp(chat.id, selectedText, question, answerContext, tab.parentId || tab.id)
-            }
+            {...openFrom(chat.id, tab.id, tab.parentId || tab.id)}
           />
+          </PlaceProvider>
         </div>
       );
     }
 
     return (
-      <div key={tabKey} className={visibilityClass}>
+      <div key={tabKey} {...page}>
+        <PlaceProvider value={place}>
         <FollowUpView
           tab={tab}
           sources={chat.sources}
           model={modelFor(tab)}
           onUpdateTab={(updates) => updateTab(chat.id, tab.id, updates)}
-          onTermClick={(term, contextSnippet) => handleTermClick(chat.id, term, contextSnippet, tab.parentId || tab.id)}
-          onFollowUp={(selectedText, question, answerContext) =>
-            handleFollowUp(chat.id, selectedText, question, answerContext, tab.parentId || tab.id)
-          }
+          {...openFrom(chat.id, tab.id, tab.parentId || tab.id)}
         />
+        </PlaceProvider>
       </div>
     );
   };
 
   return (
     <VoiceProvider onTranscript={handleVoiceTranscript} onListenStart={rememberHighlight} model={selectedModel}>
-    <SourcePageProvider notebookId={activeChat?.id} sources={activeChat?.sources ?? []} openingPage={DEMO_OPENING_PAGE}>
+    <SourcePageProvider openedOn={`${activeTabKey}:${view}`} sources={activeChat?.sources ?? []}>
+    <WordMeaningProvider meaningOf={(term) => definitions.get(`concept:${conceptKey(term)}`)}>
+    <LeaveProvider value={leavePlace}>
     <div className="flex h-[100dvh] bg-background w-full overflow-hidden font-sans relative">
       <Sidebar
         isOpen={isSidebarOpen}
@@ -368,12 +416,19 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
                 }
                 switchTab(activeChat.id, tabId);
               }}
-              onClose={(tabId) => closeTab(activeChat.id, tabId)}
+              onClose={(tabId) => {
+                // Closing the page you went into puts you back where you came from
+                if (tabId === activeTab.id && steps.length > 1) goBack(steps.length - 2);
+                closeTab(activeChat.id, tabId);
+              }}
               onUpdateTab={(tabId, updates) => updateTab(activeChat.id, tabId, updates)}
               onReorderTabs={(newTabs) => reorderTabs(activeChat.id, newTabs)}
               onToggleSidebar={() => setIsSidebarOpen((v: boolean) => !v)}
             />
-            <div className="flex-1 min-h-0 relative">
+            {view === 'pages' && steps.length > 1 && (
+              <TrailBar steps={steps.map((step) => ({ tabId: step.tabId, label: stepLabel(step) }))} onGoTo={goBack} />
+            )}
+            <div className="@container relative min-h-0 flex-1">
               {(view !== 'pages' || activeTab.type !== 'chat') && <VoiceBannerDock anchor="page" />}
               {state.chats.flatMap(chat =>
                 chat.tabs.map(tab => renderTabContent(chat, tab))
@@ -431,6 +486,8 @@ ${tab.explanation.answerMarkdown}`.slice(0, 20000),
       </main>
       <SettingsModal />
     </div>
+    </LeaveProvider>
+    </WordMeaningProvider>
     </SourcePageProvider>
     </VoiceProvider>
   );
