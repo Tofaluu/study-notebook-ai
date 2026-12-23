@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ExplainableTerm } from '@workspace/api-client-react';
 import { MessageSquareText, Send, X } from 'lucide-react';
@@ -45,8 +45,8 @@ function extractReadableSelection(range: Range, fallback: string) {
 export function SelectableAnswer({
   title,
   content,
-  terms = [],
-  prerequisiteTerms = [],
+  terms,
+  prerequisiteTerms,
   onTermClick,
   onFollowUp,
   headingIdPrefix,
@@ -64,6 +64,22 @@ export function SelectableAnswer({
   const modalRef = useRef<HTMLDivElement>(null);
   const isAskingRef = useRef(false);
   isAskingRef.current = position !== null;
+
+  const onTermClickRef = useRef(onTermClick);
+  onTermClickRef.current = onTermClick;
+  // Drawing the text again would clear what is highlighted in it, so showing the button must not do that
+  const answer = useMemo(
+    () => (
+      <MarkdownRenderer
+        content={content}
+        terms={terms}
+        prerequisiteTerms={prerequisiteTerms}
+        onTermClick={(term, contextSnippet) => onTermClickRef.current(term, contextSnippet)}
+        headingIdPrefix={headingIdPrefix}
+      />
+    ),
+    [content, terms, prerequisiteTerms, headingIdPrefix],
+  );
 
   // Selection events cover the mouse, touch handles and Shift+arrow keys alike
   useEffect(() => {
@@ -199,7 +215,7 @@ export function SelectableAnswer({
         className="cursor-text select-text"
       >
         {header}
-        <MarkdownRenderer content={content} terms={terms} prerequisiteTerms={prerequisiteTerms} onTermClick={onTermClick} headingIdPrefix={headingIdPrefix} />
+        {answer}
       </div>
 
       {/* Outside the answer, so its reveal animation can't clip them */}
