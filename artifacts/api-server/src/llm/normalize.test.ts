@@ -63,13 +63,13 @@ describe("normalizeExplanation", () => {
   });
 
   it("drops or fills in a malformed term instead of losing the answer", () => {
-    const raw = { answerMarkdown: "Text", terms: [{ term: "stack" }, { term: 7 }, null, "queue", { term: " " }], prerequisiteTerms: ["list", 3, null] };
+    const raw = { answerMarkdown: "Text", terms: [{ term: "stack" }, { term: 7 }, null, "queue", { term: " " }] };
     expect(normalizeExplanation(raw)).toMatchObject({
       terms: [
         { term: "stack", contextSnippet: "", plainDefinition: "" },
         { term: "queue", contextSnippet: "", plainDefinition: "" },
       ],
-      prerequisiteTerms: ["list"],
+      prerequisiteTerms: ["stack", "queue"],
     });
   });
 

@@ -170,13 +170,13 @@ describe("hanging up", () => {
 
 describe("POST /api/study/concepts/explain", () => {
   it("normalizes a partial model response", async () => {
-    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "LIFO", answerMarkdown: "Last in." }) }] } }] });
+    mockProvider({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "LIFO", answerMarkdown: "Last in.", terms: [{ term: "stack", plainDefinition: "A pile." }] }) }] } }] });
     const response = await post(
       "/study/concepts/explain",
       { term: "LIFO", context: "A stack is LIFO.", sources: [], model: "gemini-helium" },
       { "x-gemini-api-key": "key" },
     );
-    expect(await response.json()).toEqual({ title: "LIFO", answerMarkdown: "Last in.", prerequisiteTerms: [], sourceRefs: [] });
+    expect(await response.json()).toEqual({ title: "LIFO", answerMarkdown: "Last in.", terms: [{ term: "stack", contextSnippet: "", plainDefinition: "A pile." }], prerequisiteTerms: ["stack"], sourceRefs: [] });
   });
 });
 

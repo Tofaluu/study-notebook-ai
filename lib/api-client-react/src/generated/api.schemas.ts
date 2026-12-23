@@ -110,6 +110,8 @@ export interface TechnicalConceptInput {
 export interface TechnicalConceptExplanation {
   title: string;
   answerMarkdown: string;
+  /** The hard words on the page, with their meanings. Pages saved before these existed only have prerequisiteTerms. */
+  terms?: ExplainableTerm[];
   prerequisiteTerms: string[];
   sourceRefs: PageReference[];
 }

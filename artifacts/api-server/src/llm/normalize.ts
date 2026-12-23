@@ -52,13 +52,15 @@ export function normalizeExplanation(raw: unknown): unknown {
   if (typeof reply.answerMarkdown !== "string" || !reply.answerMarkdown.trim()) {
     throw new SyntaxError("The reply has no answer in it");
   }
+  const terms = readTerms(reply.terms);
   return {
     ...reply,
     title: typeof reply.title === "string" ? reply.title : "Study Explanation",
     answerMarkdown: repairEscapedNewlines(reply.answerMarkdown),
-    terms: readTerms(reply.terms),
+    terms,
     sourceRefs: Array.isArray(reply.sourceRefs) ? reply.sourceRefs : [],
-    prerequisiteTerms: readTerms(reply.prerequisiteTerms).map(({ term }) => term),
+    // For browsers that still have an older version of the app open
+    prerequisiteTerms: terms.map(({ term }) => term),
   };
 }
 

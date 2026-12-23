@@ -69,6 +69,7 @@ export const ConceptView = React.memo(function ConceptView({ tab, sources, model
                 </h2>
               }
               content={tab.explanation.answerMarkdown}
+              terms={tab.explanation.terms}
               prerequisiteTerms={tab.explanation.prerequisiteTerms}
               onTermClick={onTermClick}
               onFollowUp={onFollowUp}

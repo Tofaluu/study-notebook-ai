@@ -5,11 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ExplainableTerm } from './explainableTerm';
 import type { PageReference } from './pageReference';
 
 export interface TechnicalConceptExplanation {
   title: string;
   answerMarkdown: string;
+  /** The hard words on the page, with their meanings. Pages saved before these existed only have prerequisiteTerms. */
+  terms?: ExplainableTerm[];
   prerequisiteTerms: string[];
   sourceRefs: PageReference[];
 }

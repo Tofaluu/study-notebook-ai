@@ -582,6 +582,7 @@ export function NotebookReaderView({
                               </>
                             }
                             content={ct.explanation.answerMarkdown}
+                            terms={ct.explanation.terms}
                             prerequisiteTerms={ct.explanation.prerequisiteTerms}
                             headingIdPrefix={sectionId}
                             onTermClick={(term, snippet) =>
